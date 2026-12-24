@@ -663,7 +663,7 @@ private struct CodeSwitchTooltip: View {
                     if dailyBudgetEnabled, let budget = CodeSwitchDailyBudget.reading(for: snapshot, now: now) {
                         CodeSwitchDailyBudgetRow(budget: budget)
                     }
-                    ForEach(Array(details.provider.quotas.enumerated()), id: \.offset) { _, quota in
+                    ForEach(Array(details.provider.displayQuotas.enumerated()), id: \.offset) { _, quota in
                         if !quota.active && quota.displayKind != "error" && quota.invalidMessage?.isEmpty != false {
                             Text("\(quota.title): \(L10n.t("Period has not started"))")
                                 .foregroundStyle(secondaryInk)

@@ -239,11 +239,42 @@ final class CodeSwitchBridgeTests: XCTestCase {
             let halfway = try XCTUnwrap(window.resetsAt).addingTimeInterval(-duration / 2)
             XCTAssertEqual(try XCTUnwrap(window.usagePace(now: halfway)).percentagePoints, -20, accuracy: 0.001)
         }
-        for key in ["monthly", "total", "custom"] {
+        for key in ["total", "custom"] {
             XCTAssertNil(quota(key).window?.usagePace(now: now))
         }
         XCTAssertNil(quota("weekly", kind: "balance").window?.usagePace(now: now))
         XCTAssertNil(quota("weekly", unlimited: true).window?.usagePace(now: now))
+    }
+
+    func testLinkedQuotasSortByPeriodAndMergeIdenticalKimiMonths() throws {
+        let keys = ["custom", "kimi_month_code", "kimi_month_total", "weekly", "five_hour"]
+        let merged = try snapshot(quotas: keys.map { quota($0) })
+        XCTAssertEqual(merged.windows.map(\.id), ["five_hour", "weekly", "kimi_month_total", "custom"])
+        XCTAssertEqual(merged.headline?.id, "five_hour")
+        // 原始额度保持不变，供每日预算和耗尽判断使用。
+        XCTAssertEqual(merged.linked?.provider.quotas.map(\.key), keys)
+        XCTAssertEqual(CodeSwitchTableQuota.items(merged).map { $0.window?.id }, merged.windows.map(\.id))
+
+        let distinct = try snapshot(quotas: [quota("kimi_month_code", total: 60), quota("kimi_month_total")])
+        XCTAssertEqual(distinct.windows.map(\.id), ["kimi_month_total", "kimi_month_code"])
+        XCTAssertEqual(distinct.windows.map(\.label), [L10n.t("Monthly limit"), L10n.t("Monthly code limit")])
+        XCTAssertEqual(try snapshot(quotas: [quota("kimi_month_total"), quota("weekly")]).secondaryWindow?.id,
+                       "kimi_month_total")
+    }
+
+    func testMonthlyDurationUsesPeriodStartOrRenewalDate() throws {
+        func monthly(_ reset: String, start: String? = nil) -> CodeSwitchQuota {
+            CodeSwitchQuota(key: "kimi_month_total", label: nil, used: 30, total: 100, unlimited: nil,
+                            nextReset: reset, active: true, valueMode: "count", unit: "%", extra: nil,
+                            invalidMessage: nil, displayKind: "progress", periodStart: start)
+        }
+        let day = 86_400.0
+        XCTAssertEqual(monthly("2026-09-12T00:00:00Z").duration, 31 * day)
+        XCTAssertEqual(monthly("2026-03-15T00:00:00+08:00").duration, 28 * day)
+        // 2 月月末可能由 29、30 或 31 日截断而来，无法确定周期。
+        XCTAssertNil(monthly("2026-02-28T00:00:00Z").duration)
+        XCTAssertEqual(monthly("2026-02-28T00:00:00Z", start: "2026-01-31T00:00:00Z").duration, 28 * day)
+        XCTAssertNil(monthly("invalid").duration)
     }
 
     func testNativeSecondaryRingFallsBackWhenWeeklyIsHeadline() {

@@ -524,13 +524,13 @@ struct ProviderSnapshot: Identifiable, Equatable {
     var weeklyFraction: Double? { weeklyWindow?.usedFraction }
 
     var secondaryWindow: LimitWindow? {
-        // 联动额度保留来源顺序，本地来源优先使用已声明的第二额度。
+        // 联动额度已按周期从短到长排列，本地来源优先使用已声明的第二额度。
         func isUsable(_ window: LimitWindow) -> Bool {
             guard window.id != headline?.id, let fraction = window.usedFraction else { return false }
             return fraction.isFinite && fraction >= 0 && window.quantity?.unlimited != true
         }
         if linked != nil {
-            let periods = ["five_hour", "daily", "weekly", "monthly"]
+            let periods = ["five_hour", "daily", "weekly", "monthly", CodeSwitchQuota.kimiMonthTotal]
             return windows.first { periods.contains($0.id) && isUsable($0) }
         }
         if let weeklyWindow, isUsable(weeklyWindow) { return weeklyWindow }

@@ -40,6 +40,16 @@ struct ReleaseNote: Equatable {
 enum ReleaseNotes {
     private static var local: [ReleaseNote] { [
         ReleaseNote(
+            version: "1.25.3",
+            headline: L10n.t("Clearer Kimi monthly quotas from Code Switch R"),
+            changes: [
+                ReleaseNote.Change(
+                    title: L10n.t("Linked quotas are named and sorted by period"),
+                    detail: L10n.t("Matching Kimi monthly limits are merged, and monthly quotas now show usage pace.")
+                )
+            ]
+        ),
+        ReleaseNote(
             version: "1.25.2",
             headline: L10n.t("Choose a ring style for balances and spending"),
             changes: [

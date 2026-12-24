@@ -107,8 +107,25 @@ struct CodeSwitchProvider: Codable, Equatable {
         return Date(timeIntervalSince1970: millis / 1000)
     }
 
+    /// 供展示的额度：周期从短到长排列，未知额度保持来源顺序并排在最后。
+    /// Kimi 月总额度与月代码额度的读数、重置时间都一致时只保留月总额度；原始 `quotas` 不变。
+    var displayQuotas: [CodeSwitchQuota] {
+        let totals = quotas.filter { $0.key == CodeSwitchQuota.kimiMonthTotal }
+        let visible = quotas.filter { quota in
+            guard quota.key == CodeSwitchQuota.kimiMonthCode, totals.count == 1 else { return true }
+            return !quota.showsSameReading(as: totals[0])
+        }
+        return visible.enumerated()
+            .sorted { ($0.element.periodRank, $0.offset) < ($1.element.periodRank, $1.offset) }
+            .map(\.element)
+    }
+
     func snapshot(platform: CodeSwitchPlatform) -> ProviderSnapshot {
-        let windows = quotas.compactMap(\.window)
+        let windows = displayQuotas.compactMap(\.window)
+        // 排序后无上限的周期不能抢占主环，优先选择有实际进度的周期额度。
+        let headline = windows.first {
+            $0.usedFraction != nil && CodeSwitchQuota.periodOrder.contains($0.id)
+        } ?? windows.first
         return ProviderSnapshot(
             id: "code-switch:\(platform.platform.utf8.count):\(platform.platform):\(providerId)",
             displayName: providerName,
@@ -116,7 +133,7 @@ struct CodeSwitchProvider: Codable, Equatable {
             fidelity: .derived,
             status: .ok,
             windows: windows,
-            headlineID: windows.first?.id,
+            headlineID: headline?.id,
             weeklyID: windows.first(where: { $0.id == "weekly" })?.id,
             icon: ProviderIcon(kind: .brand, value: CodeSwitchIcon.prefix + icon),
             linked: CodeSwitchDetails(platform: platform.name, provider: self)
@@ -143,6 +160,21 @@ struct CodeSwitchQuota: Codable, Equatable {
     /// `reset`：会话窗口已重置，用量估为 0，下一次请求后才有重置时间；
     /// 缺省或空串表示最新的权威读数。
     var estimate: String? = nil
+    /// 当前周期的开始时间；仅部分供应商返回。
+    var periodStart: String? = nil
+
+    static let kimiMonthTotal = "kimi_month_total"
+    static let kimiMonthCode = "kimi_month_code"
+    static let periodOrder = ["five_hour", "daily", "weekly", "monthly", kimiMonthTotal, kimiMonthCode, "total"]
+
+    var periodRank: Int { Self.periodOrder.firstIndex(of: key) ?? Self.periodOrder.count }
+
+    func showsSameReading(as other: CodeSwitchQuota) -> Bool {
+        guard let mine = window, let theirs = other.window,
+              let used = mine.usedFraction, let otherUsed = theirs.usedFraction else { return false }
+        return Percent.text(for: used) == Percent.text(for: otherUsed)
+            && mine.resetsAt == theirs.resetsAt && mine.estimate == theirs.estimate
+    }
 
     /// 非空的估算标记；权威读数返回 nil。
     private var estimateName: String? {
@@ -164,6 +196,8 @@ struct CodeSwitchQuota: Codable, Equatable {
         case "daily": return L10n.t("Daily")
         case "weekly": return L10n.t("Weekly")
         case "monthly": return L10n.t("Monthly")
+        case Self.kimiMonthTotal: return L10n.t("Monthly limit")
+        case Self.kimiMonthCode: return L10n.t("Monthly code limit")
         case "total": return L10n.t("Total")
         default: return label?.isEmpty == false ? label! : key
         }
@@ -207,13 +241,31 @@ struct CodeSwitchQuota: Codable, Equatable {
     }
 
     var duration: TimeInterval? {
-        // 月度可能是自然月或账单周期；仅凭下次重置时间不能确定完整周期。
+        if let periodStart, let start = Self.parseReset(periodStart), let reset, reset > start {
+            return reset.timeIntervalSince(start)
+        }
         switch key {
         case "five_hour": return 5 * 3600
         case "daily": return 24 * 3600
         case "weekly": return 7 * 24 * 3600
+        case "monthly", Self.kimiMonthTotal, Self.kimiMonthCode: return monthlyDuration
         default: return nil
         }
+    }
+
+    /// 按重置日期推算上一个续费日，与 Code Switch R 首页一致。
+    /// 日期取自原始字符串以保留供应商时区；短月月末无法确定原续费日，返回 nil。
+    private var monthlyDuration: TimeInterval? {
+        guard reset != nil, let parts = nextReset?.prefix(10).split(separator: "-").map({ Int($0) }), parts.count == 3,
+              let year = parts[0], let month = parts[1], let day = parts[2] else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        guard let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
+              let previous = calendar.date(byAdding: .month, value: -1, to: first),
+              let monthDays = calendar.range(of: .day, in: .month, for: first)?.count,
+              let priorDays = calendar.range(of: .day, in: .month, for: previous)?.count,
+              !(day == monthDays && priorDays > monthDays) else { return nil }
+        return TimeInterval(max(day, priorDays)) * 24 * 3600
     }
 
     var window: LimitWindow? {

@@ -1,6 +1,39 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Clearer Kimi monthly quotas from Code Switch R": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code Switch R 联动的 Kimi 月额度更清晰"
+          }
+        }
+      }
+    },
+    "Linked quotas are named and sorted by period": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "联动额度显示正确名称，并按周期排列"
+          }
+        }
+      }
+    },
+    "Matching Kimi monthly limits are merged, and monthly quotas now show usage pace.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相同的 Kimi 月额度会合并显示，月额度新增消耗速度提示。"
+          }
+        }
+      }
+    },
     "Choose a ring style for balances and spending": {
       "extractionState": "manual",
       "localizations": {

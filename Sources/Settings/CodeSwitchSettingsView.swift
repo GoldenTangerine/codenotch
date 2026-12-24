@@ -415,7 +415,7 @@ struct CodeSwitchTableQuota: Identifiable {
         // Windows are already parsed when the bridge accepts a snapshot. Consume
         // them in quota order so invalid or duplicate keys cannot shift a reading.
         var windows = snapshot.windows.makeIterator()
-        return (snapshot.linked?.provider.quotas ?? []).enumerated().map { index, quota in
+        return (snapshot.linked?.provider.displayQuotas ?? []).enumerated().map { index, quota in
             Self(id: index, quota: quota, window: quota.hasWindow ? windows.next() : nil)
         }
     }
