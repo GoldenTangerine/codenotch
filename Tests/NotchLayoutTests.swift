@@ -94,6 +94,49 @@ final class NotchLayoutTests: XCTestCase {
                           "the weekly ring collides with the working indicator")
     }
 
+    /// The weekly ring's pace tick, edge and all, keeps to the room the ring
+    /// itself keeps: no wider than the ring, clear of the glyph inside the main
+    /// ring, and clear of the main ring's track outside it.
+    func testTheWeeklyPaceTickStaysWithinTheWeeklyRingsClearances() {
+        let reach = RingPaceMarker.weeklyLength / 2 + RingPaceMarker.edge
+        // As drawn, in whole device pixels (see `PaceTick`), on the Retina
+        // scales. At 1x no width under a pixel can be drawn at all.
+        for scale: CGFloat in [2, 3] {
+            XCTAssertLessThanOrEqual(Design.devicePixels(RingPaceMarker.weeklyWidth, scale: scale)
+                                         + 2 * RingPaceMarker.edge,
+                                     NotchLayout.weeklyRingStroke,
+                                     "at \(scale)x, the weekly pace tick is wider than the weekly ring")
+        }
+        XCTAssertGreaterThan(NotchLayout.weeklyInsideRadius - reach, NotchLayout.glyphSize / 2,
+                             "inside, the weekly pace tick reaches into the glyph")
+        XCTAssertGreaterThan(NotchLayout.weeklyOutsideRadius - reach, NotchLayout.ringDiameter / 2,
+                             "outside, the weekly pace tick reaches into the main ring's track")
+    }
+
+    /// Whole device pixels, nearest first, never none — and the scale's
+    /// own pixel when the width already is one.
+    func testDevicePixelsRoundToWholePixelsAndNeverToNone() {
+        XCTAssertEqual(Design.devicePixels(0.75, scale: 2), 1)
+        XCTAssertEqual(Design.devicePixels(0.5, scale: 2), 0.5)
+        XCTAssertEqual(Design.devicePixels(0.2, scale: 2), 0.5)
+        XCTAssertEqual(Design.devicePixels(0.75, scale: 1), 1)
+        XCTAssertEqual(Design.devicePixels(0.75, scale: 3), 2.0 / 3, accuracy: 1e-9)
+        XCTAssertEqual(Design.devicePixels(1, scale: 3), 1)
+    }
+
+    /// The two pace ticks, edges and all, when both windows stand at the same
+    /// point of their cycles: the main ring's must end before the outside
+    /// weekly ring's begins, or the two read as one mark.
+    func testAlignedPaceTicksStayApartWithTheOutsideWeeklyRing() {
+        let headlineRadius = (NotchLayout.ringDiameter - NotchLayout.trackStroke) / 2
+        let headlineOuter = headlineRadius + RingPaceMarker.headlineLength / 2 + RingPaceMarker.edge
+        let weeklyInner = NotchLayout.weeklyOutsideRadius - RingPaceMarker.weeklyLength / 2 - RingPaceMarker.edge
+        XCTAssertLessThan(headlineOuter, weeklyInner,
+                          "aligned, the main ring's pace tick runs into the weekly ring's")
+        XCTAssertLessThan(headlineOuter, NotchLayout.weeklyOutsideRadius - NotchLayout.weeklyRingStroke / 2,
+                          "the main ring's pace tick reaches the outside weekly ring")
+    }
+
     /// Outside, the two things it must not touch are the track it sits beyond
     /// and the bezel the notch keeps clear of.
     func testTheOutsideWeeklyRingClearsTheTrackAndTheBezel() {
@@ -1015,6 +1058,14 @@ final class NotchVisibilityTests: XCTestCase {
     /// has to say where the door is.
     func testHidingExplainsHowToGetBack() {
         XCTAssertTrue(NotchVisibility.hidden.explanation.contains("Applications"))
+    }
+
+    @MainActor
+    func testKeepOpenWhileSessionActiveIsOffByDefaultAndSurvivesARestart() {
+        let defaults = defaults()
+        XCTAssertFalse(Preferences(defaults: defaults).keepOpenWhileSessionActive)
+        Preferences(defaults: defaults).keepOpenWhileSessionActive = true
+        XCTAssertTrue(Preferences(defaults: defaults).keepOpenWhileSessionActive)
     }
 
     func testEveryModeIsOfferedAndNamed() {

@@ -402,6 +402,9 @@ struct ProviderSnapshot: Identifiable, Equatable {
 
     var providerID: String { sourceProviderID ?? id }
 
+    /// 今日任务环。查询目录里的条目可以换 ID，原生类型保持不变。
+    var isTasks: Bool { id == TasksProvider.providerID || nativeProviderID == TasksProvider.providerID }
+
     var notchSnapshots: [ProviderSnapshot] {
         guard kind == .localRuntime, localModel == nil else { return [self] }
         return (localRuntime?.models ?? []).map { model in
@@ -553,14 +556,43 @@ struct ProviderSnapshot: Identifiable, Equatable {
                           isWeeklyExhaustion: true)
     }
 
+    /// A window longer than the week — a monthly plan allowance — is spent.
+    /// It shuts the headline the way a spent week does: the shorter windows
+    /// can show room, but nothing on them is usable until it resets.
+    var spentLongWindowBlock: UsageBlock? {
+        guard block == nil, spentWeeklyBlock == nil,
+              let spent = spentLongWindow else { return nil }
+        return UsageBlock(reason: L10n.t("Monthly limit reached"), resetsAt: spent.resetsAt,
+                          isWeeklyExhaustion: true)
+    }
+
+    private var spentLongWindow: LimitWindow? {
+        windows.first {
+            $0.id != headlineID && $0.id != weeklyID
+                && ($0.duration ?? 0) > 7 * 24 * 3600
+                && ($0.usedFraction ?? 0) >= 1
+        }
+    }
+
     /// Nothing left to spend: the headline window or the weekly allowance is
     /// at 0% remaining, so the account cannot be used until a window resets.
     /// Stale readings never count — an old number is not proof the account
     /// is empty now; it may hold tokens the last fetch has not seen yet.
     var isDepleted: Bool {
         guard !status.isStale else { return false }
-        return (headline?.usedFraction ?? 0) >= 1
+        return headlineIsSpent
             || (weeklyLimitWindow?.usedFraction ?? 0) >= 1
+            || spentLongWindow != nil
+    }
+
+    /// A headline that carries a band override has already said whether it
+    /// is spent, and its fraction is not a share used: DeepSeek's balance has
+    /// none at all, and a custom endpoint showing what is left stores the
+    /// remaining share there, so a full fraction means an untouched budget.
+    var headlineIsSpent: Bool {
+        guard let headline else { return false }
+        if let band = headline.bandOverride { return band == .exhausted }
+        return (headline.usedFraction ?? 0) >= 1
     }
 
     /// The snapshot with a spent week attached as a block, so every surface
@@ -568,9 +600,10 @@ struct ProviderSnapshot: Identifiable, Equatable {
     /// shut. Applied by the store on publication, before any derivation
     /// swaps the headline and weekly ids around.
     func blockingSpentWeek() -> ProviderSnapshot {
-        guard let spent = spentWeeklyBlock else { return self }
+        guard let spent = spentWeeklyBlock ?? spentLongWindowBlock else { return self }
         var snapshot = self
         snapshot.block = spent
+        if spentWeeklyBlock == nil, let long = spentLongWindow { snapshot.headlineID = long.id }
         return snapshot
     }
 
@@ -655,6 +688,7 @@ struct ProviderSnapshot: Identifiable, Equatable {
         case "deepseek":   return L10n.t("Sign in to DeepSeek Platform to read your usage", locale: locale)
         case "qoder": return L10n.t("Sign in to Qoder to read your credit usage", locale: locale)
         case "qianwenai":  return L10n.t("Sign in to QianwenAI to read your Token Plan usage", locale: locale)
+        case "qwenai":     return L10n.t("Sign in to Qwen.ai to read your subscription usage", locale: locale)
         case _ where RemoteHost.isRemoteCodex(providerID: id):
             let destination = RemoteHost.destination(forProviderID: id) ?? "that server"
             return L10n.t("Sign in to Codex on \(destination) to read this account's usage", locale: locale)
@@ -673,8 +707,16 @@ struct ProviderSnapshot: Identifiable, Equatable {
             let slug = CommandCodeProfile.slug(fromProviderID: id)!
             return L10n.t("Sign in to Command Code in ~/.commandcode-\(slug) to read your usage", locale: locale)
         case "kiro":       return L10n.t("Sign in with kiro-cli to read your usage", locale: locale)
+        case _ where KiroProfile.slug(fromProviderID: id) != nil:
+            let slug = KiroProfile.slug(fromProviderID: id)!
+            return L10n.t("Sign in to kiro-cli in ~/.kiro-\(slug) to read your usage", locale: locale)
+        case "amp":        return L10n.t("Run amp login in Terminal to read your usage", locale: locale)
+        case "apify":      return L10n.t("Run apify login in Terminal, or paste an Apify API token in Settings", locale: locale)
+        case "venice":     return L10n.t("Paste a Venice API key in Settings, or export VENICE_API_KEY", locale: locale)
+        case "kilo":       return L10n.t("Sign in with the Kilo CLI to read your usage", locale: locale)
         case "higgsfield": return L10n.t("Run hf auth login in Terminal, or paste a Higgsfield API key in Settings", locale: locale)
         case "krea":       return L10n.t("Run krea auth login in Terminal, or paste a Krea API key in Settings", locale: locale)
+        case "mistral":    return L10n.t("Paste a Mistral API key in Settings, export MISTRAL_API_KEY, or configure ~/.vibe/.env", locale: locale)
         // Two Ollamas, and they are stuck for different reasons: the hosted
         // one wants a key, the local one wants the daemon running.
         case "ollama":       return L10n.t("Enter an Ollama API key in Settings, or export OLLAMA_API_KEY", locale: locale)

@@ -33,11 +33,20 @@ enum TooltipGlassContrast {
             ? Palette.liquidGlassTooltipDim : nil
     }
 
+    /// Every card that is dark glass rather than opaque black takes the
+    /// lighter secondary ink: its card is never as dark as the black the
+    /// frame's #808080 was sampled on. Reduce transparency paints these
+    /// surfaces solid, so it keeps the frame's ink.
     static func secondaryInk(surfaceStyle: NotchSurfaceStyle, colorScheme: ColorScheme,
                              reduceTransparency: Bool = false) -> Color {
-        needsReadableDim(surfaceStyle: surfaceStyle, colorScheme: colorScheme,
-                         reduceTransparency: reduceTransparency)
-            ? Palette.readableTooltipTextSecondary : Palette.textSecondary
+        guard !reduceTransparency else { return Palette.textSecondary }
+        switch surfaceStyle.effective {
+        case .darkGlass, .dock:
+            return Palette.readableTooltipTextSecondary
+        case .glass, .solid:
+            return needsReadableDim(surfaceStyle: surfaceStyle, colorScheme: colorScheme)
+                ? Palette.readableTooltipTextSecondary : Palette.textSecondary
+        }
     }
 }
 
@@ -317,6 +326,7 @@ private struct TooltipHeader<Mark: View>: View {
     var accessory: AnyView?
     @ViewBuilder let mark: Mark
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
+    @Environment(\.typographyScale) private var typographyScale
 
     var body: some View {
         HStack(alignment: .center, spacing: NotchLayout.headerGap) {
@@ -324,7 +334,7 @@ private struct TooltipHeader<Mark: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
                     Text(title)
-                        .font(Typography.cardTitle)
+                        .font(Typography.cardTitle(scale: typographyScale))
                         .foregroundStyle(Palette.textPrimary)
                         // The title names the model; a long note yields before it does.
                         .layoutPriority(1)
@@ -332,7 +342,7 @@ private struct TooltipHeader<Mark: View>: View {
                     if let note {
                         Spacer(minLength: Design.px(20))
                         Text(note)
-                            .font(Typography.cardBody)
+                            .font(Typography.cardBody(scale: typographyScale))
                             .foregroundStyle(secondaryInk)
                             .lineLimit(1)
                     }
@@ -347,7 +357,7 @@ private struct TooltipHeader<Mark: View>: View {
                 }
                 if let subtitle {
                     Text(subtitle)
-                        .font(Typography.cardBody)
+                        .font(Typography.cardBody(scale: typographyScale))
                         .foregroundStyle(secondaryInk)
                         .lineLimit(1)
                 }
@@ -367,6 +377,7 @@ struct SplitRow<Accessory: View>: View {
     /// travels with the word instead of drifting to the middle of the row.
     @ViewBuilder var accessory: () -> Accessory
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
+    @Environment(\.typographyScale) private var typographyScale
 
     var body: some View {
         HStack(spacing: NotchLayout.splitRowGap) {
@@ -377,7 +388,7 @@ struct SplitRow<Accessory: View>: View {
                 Text(trailing).foregroundStyle(trailingColor ?? secondaryInk)
             }
         }
-        .font(Typography.cardBody)
+        .font(Typography.cardBody(scale: typographyScale))
         .lineLimit(1)
     }
 }
@@ -464,21 +475,25 @@ func paceMarkerX(position: Double, trackWidth: CGFloat, markerWidth: CGFloat) ->
 
 /// The tick on a window's bar marking the share of the cycle elapsed — where
 /// the fill *should* be, so a glance says whether the burn is ahead of the
-/// clock or behind it. Slightly taller than the bar, so its ends land on the
-/// card's own background where the contrast holds whatever the fill colour is.
+/// clock or behind it. Taller than the bar, so its ends land on the card's
+/// own background, and edged (see `PaceTick`) for the part over the fill.
+/// Drawn as an overlay on the bar rather than inside it: inside the bar's
+/// `ZStack` it set the stack's height, and the bar grew to the tick's height
+/// instead of the tick sticking out of the bar.
 /// Hidden from VoiceOver: the pace line below the bar already says it in words.
 private struct PaceMarker: View {
     /// 0...1 from the leading edge, on the bar's own terms — see
     /// `LimitWindow.paceMarkerFraction`.
     let position: Double
     let trackWidth: CGFloat
-    private var width: CGFloat { Design.px(2) }
+    @Environment(\.displayScale) private var displayScale
+    /// The width `PaceTick` draws, so the tick is centred on its own size.
+    private var width: CGFloat { Design.devicePixels(Design.px(2), scale: displayScale) }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: width / 2, style: .continuous)
-            .fill(Palette.textPrimary)
-            // Whole points, so it overhangs the bar evenly above and below.
-            .frame(width: width, height: (NotchLayout.barHeight + Design.px(6)).rounded())
+        // Whole points, so it overhangs the bar evenly above and below: 2pt
+        // each side, so the ends clear the bar's edge as well as the bar.
+        PaceTick(width: width, length: (NotchLayout.barHeight + Design.px(11)).rounded())
             .offset(x: paceMarkerX(position: position, trackWidth: trackWidth, markerWidth: width))
             .accessibilityHidden(true)
     }
@@ -502,6 +517,7 @@ private struct LimitWindowRow: View {
     @Environment(\.usageCriticalLimit) private var criticalLimit
     @Environment(\.colorTransitionStyle) private var colorTransitionStyle
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
+    @Environment(\.typographyScale) private var typographyScale
     @Environment(\.providerDetailWidth) private var detailWidth
 
     private var band: UsageBand {
@@ -561,17 +577,19 @@ private struct LimitWindowRow: View {
                         Capsule().fill(Palette.barTrack)
                         Capsule().fill(barColor).frame(width: fillWidth)
                             .opacity(window.estimate == nil ? 1 : 0.55)
+                    }
+                    .frame(width: trackWidth, height: NotchLayout.barHeight)
+                    .overlay(alignment: .leading) {
                         if showsUsagePace,
                            let marker = window.paceMarkerFraction(now: now, showingRemaining: showsRemaining) {
                             PaceMarker(position: marker, trackWidth: trackWidth)
                         }
                     }
-                    .frame(width: trackWidth, height: NotchLayout.barHeight)
                     .padding(.top, NotchLayout.labelToBar)
                 }
 
                 Text("\(window.usedFraction == nil ? "" : fidelity.qualifier)\(window.detail ?? window.summary(showingRemaining: showsRemaining))\(paceText)")
-                    .font(Typography.cardBody)
+                    .font(Typography.cardBody(scale: typographyScale))
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7).help(window.summary)
@@ -761,6 +779,7 @@ private struct MoneyBreakdownView: View {
     @Environment(\.providerDetailWidth) private var detailWidth
     @Environment(\.colorTransitionStyle) private var colorTransitionStyle
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
+    @Environment(\.typographyScale) private var typographyScale
 
     private var barColor: Color {
         // Amber while the balance is still low but the pace says it will not
@@ -828,7 +847,7 @@ private struct MoneyBreakdownView: View {
 
     private func moneyLine(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(Typography.cardBody)
+            .font(Typography.cardBody(scale: typographyScale))
             .foregroundStyle(color)
             .lineLimit(1)
             .frame(width: NotchLayout.cardTextWidth, alignment: .leading)
@@ -851,13 +870,14 @@ private struct MoneyStat: View {
     let value: String
     var color: Color? = nil
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
+    @Environment(\.typographyScale) private var typographyScale
 
     var body: some View {
         VStack(alignment: .leading, spacing: NotchLayout.moneyStatGap) {
             Text(label).foregroundStyle(secondaryInk).lineLimit(1)
             Text(value).foregroundStyle(color ?? secondaryInk).monospacedDigit().lineLimit(1)
         }
-        .font(Typography.cardBody)
+        .font(Typography.cardBody(scale: typographyScale))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -882,6 +902,7 @@ struct ProviderLimitsContent: View {
     var headerAccessory: AnyView?
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
     @Environment(\.providerDetailWidth) private var detailWidth
+    @Environment(\.typographyScale) private var typographyScale
 
     /// Only worth saying when the numbers are not current. A remembered reading
     /// has to be dated, or it quietly passes itself off as live.
@@ -960,7 +981,7 @@ struct ProviderLimitsContent: View {
 
             if let message = snapshot.statusMessage {
                 Text(message)
-                    .font(Typography.cardBody)
+                    .font(Typography.cardBody(scale: typographyScale))
                     .foregroundStyle(secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, NotchLayout.headerToBlock)
@@ -975,7 +996,7 @@ struct ProviderLimitsContent: View {
                         if let title = group.title {
                             VStack(alignment: .leading, spacing: Design.px(12)) {
                                 Text(title)
-                                    .font(Typography.cardBody)
+                                    .font(Typography.cardBody(scale: typographyScale))
                                     .fontWeight(.semibold)
                                     .foregroundStyle(Palette.textPrimary)
                                     .padding(.leading, Design.px(4))
@@ -1016,6 +1037,7 @@ private struct RuntimeModelDetails: View {
     let ledger: LocalTokenLedger.Summary?
     let now: Date
     @Environment(\.providerDetailWidth) private var detailWidth
+    @Environment(\.typographyScale) private var typographyScale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1049,7 +1071,7 @@ private struct RuntimeModelDetails: View {
             }
             .padding(.top, NotchLayout.blockSpacing)
         }
-        .font(Typography.cardBody)
+        .font(Typography.cardBody(scale: typographyScale))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -1098,20 +1120,21 @@ private struct CodexMetric: Identifiable {
 private struct CodexMetricList: View {
     let metrics: [CodexMetric]
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
+    @Environment(\.typographyScale) private var typographyScale
 
     var body: some View {
         VStack(alignment: .leading, spacing: NotchLayout.codexMetricRowGap) {
             ForEach(metrics) { metric in
                 HStack(alignment: .firstTextBaseline, spacing: Design.px(20)) {
                     Text(metric.label)
-                        .font(Typography.cardBody)
+                        .font(Typography.cardBody(scale: typographyScale))
                         .foregroundStyle(Palette.textPrimary)
                         .lineLimit(1)
 
                     Spacer(minLength: 0)
 
                     Text(metric.value)
-                        .font(Typography.cardBody)
+                        .font(Typography.cardBody(scale: typographyScale))
                         .foregroundStyle(secondaryInk)
                         .lineLimit(1)
                         .monospacedDigit()
@@ -1157,6 +1180,7 @@ private struct UsageResetCreditsSection: View {
     let credits: UsageResetCredits
     let now: Date
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
+    @Environment(\.typographyScale) private var typographyScale
 
     private var countText: String {
         switch credits.availableCount {
@@ -1191,13 +1215,13 @@ private struct UsageResetCreditsSection: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(credits.checkedAt == nil
                      ? L10n.t("Unused resets") : L10n.t("Unused resets (cached)"))
-                    .font(Typography.cardBody)
+                    .font(Typography.cardBody(scale: typographyScale))
                     .fontWeight(.semibold)
                     .foregroundStyle(Palette.textPrimary)
                     .padding(.top, NotchLayout.blockSpacing)
 
                 Text(observedCountText)
-                    .font(Typography.cardBody)
+                    .font(Typography.cardBody(scale: typographyScale))
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -1205,7 +1229,7 @@ private struct UsageResetCreditsSection: View {
 
                 if let expiryText {
                     Text(expiryText)
-                        .font(Typography.cardBody)
+                        .font(Typography.cardBody(scale: typographyScale))
                         .foregroundStyle(secondaryInk)
                         .lineLimit(1)
                         .padding(.top, NotchLayout.codexUsageRowGap)
@@ -1292,6 +1316,7 @@ private struct CodexUsageSection: View {
 /// percentage beside it still reads comfortable.
 private struct BlockedRow: View {
     let text: String
+    @Environment(\.typographyScale) private var typographyScale
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: NotchLayout.statusDotGap) {
@@ -1301,7 +1326,7 @@ private struct BlockedRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .font(Typography.cardBody)
+        .font(Typography.cardBody(scale: typographyScale))
         .foregroundStyle(Palette.critical)
     }
 }
@@ -1374,6 +1399,7 @@ private struct SessionList: View {
     let cap: Int
     var onFocus: ((pid_t) -> Void)? = nil
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
+    @Environment(\.typographyScale) private var typographyScale
 
     /// Busy sessions first, so what is hidden is what matters least.
     private var ordered: [AgentSession] {
@@ -1415,7 +1441,7 @@ private struct SessionList: View {
                             .disabled(session.processID == nil)
                     }
                 } label: { Text("and \(hidden) more") }
-                    .font(Typography.cardBody)
+                    .font(Typography.cardBody(scale: typographyScale))
                     .foregroundStyle(secondaryInk)
                     .padding(.top, NotchLayout.blockSpacing)
             }
@@ -1566,6 +1592,8 @@ struct TooltipCard: View {
     var sessionCap: Int = NotchLayout.defaultSessionCap
     var costRows: Int = 0
     var tailOffset: CGFloat = 0
+    /// Task rows the tasks card may list.
+    var taskRows: Int = TasksCard.maxRows
     var resetTimeFormat: ResetTimeFormat = .automatic
     var heightMode: TooltipHeightMode = .standard
     var resolvedHeight: CGFloat?
@@ -1577,11 +1605,13 @@ struct TooltipCard: View {
     /// A tap on a session row jumps to that session's terminal — nil leaves
     /// the rows as plain text.
     var onFocusSession: ((pid_t) -> Void)? = nil
+    @Environment(\.typographyScale) private var typographyScale
 
     /// The same figure the hover region uses, so what is drawn and what is
     /// reachable can never drift apart.
     private var height: CGFloat {
-        resolvedHeight ?? NotchLayout.cardHeight(
+        if snapshot.isTasks { return TasksCard.height(rows: taskRows) }
+        return resolvedHeight ?? NotchLayout.cardHeight(
             windowCount: snapshot.windows.count,
             groupCount: snapshot.windowGroupCount,
             moneyWindowCount: snapshot.windows.filter { $0.money != nil }.count,
@@ -1601,7 +1631,8 @@ struct TooltipCard: View {
                 localLedgerRows: snapshot.localLedgerRowCount,
             compactRowCount: snapshot.compactRowCount,
             showsDeepSeekPricing: deepSeekPricingEnabled,
-            costRows: costRows
+            costRows: costRows,
+            typographyScale: typographyScale
         )
     }
 

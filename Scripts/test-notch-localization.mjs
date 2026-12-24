@@ -98,7 +98,9 @@ const langContext = vm.createContext({
   navigator: {language:'uk-UA'}, NodeFilter:{SHOW_TEXT:4},
   document: {documentElement:{}, createTreeWalker:() => ({nextNode:() => false}), querySelectorAll:() => []},
   renderAll:() => {},
+  Event: class { constructor(type) { this.type = type; } }, dispatchEvent:() => true,
 });
+langContext.window = langContext;
 vm.runInContext(settings.slice(settings.indexOf('const PT_BR_STATIC ='), settings.indexOf('/* ---- small chrome')), langContext);
 vm.runInContext("setUiLanguage('uk')", langContext);
 assert.equal(vm.runInContext("ui('Accounts','Accounts')", langContext), 'Акаунти');

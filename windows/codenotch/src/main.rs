@@ -22,6 +22,7 @@ mod state;
 mod tray;
 mod traymenu;
 mod usage;
+mod claude_desktop_cache;
 mod claude_auth;
 mod claude_accounts;
 mod taskbar;
@@ -44,6 +45,7 @@ mod opencode;
 mod commandcode;
 mod qoder;
 mod mistral;
+mod workbuddy;
 mod agy_cli;
 mod glyphs;
 mod trayicon;
@@ -99,6 +101,8 @@ pub struct AppState {
     pub qoder: Mutex<usage::UsageSnapshot>,
     /// Mistral AI / Mistral Vibe monthly budget snapshot.
     pub mistral: Mutex<usage::UsageSnapshot>,
+    /// WorkBuddy session snapshot, read from ~/.workbuddy/workbuddy.db's session_usage table.
+    pub workbuddy: Mutex<usage::UsageSnapshot>,
     /// Provider glyph cache, collected at launch and again on a tray refresh
     pub glyphs: Mutex<std::collections::HashMap<String, glyphs::Glyph>>,
     /// Working state of the non-Claude providers (Cursor reports it; Codex and Antigravity are inferred from recent writes)
@@ -113,20 +117,50 @@ fn resolved_lang(raw: &str) -> String {
     }
 }
 
+/// Recovers the inner value from a poisoned mutex rather than cascading a panic across every
+/// background thread that touches shared state (#316).
+pub(crate) fn lock_or_recover<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    let raw = if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "non-string panic payload".to_string()
+    };
+    raw.chars().take(300).collect()
+}
+
+/// Release builds run with `windows_subsystem = "windows"` and have no stderr, so an unhandled
+/// panic on a background thread would otherwise vanish without leaving a trace in run.log (#316).
+fn install_panic_hook() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
+        let where_at = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "unknown location".into());
+        let msg = panic_message(info.payload());
+        applog(&format!("PANIC on thread {thread} at {where_at}: {msg}"));
+        default_hook(info);
+    }));
+}
+
 /// The notch size chosen in Settings: Small, Medium or Large, as a multiple of the designed size.
 pub fn ui_scale(app: &AppHandle) -> f64 {
     let st = app.state::<AppState>();
-    let c = st.cfg.lock().unwrap();
+    let c = lock_or_recover(&st.cfg);
     config::snap_scale(c.scale)
 }
 
 pub fn broadcast(app: &AppHandle) {
     let st = app.state::<AppState>();
-    let snap = {
-        let store = st.store.lock().unwrap();
-        let cfg = st.cfg.lock().unwrap();
-        store.snapshot(&cfg.lang, &resolved_lang(&cfg.lang), i18n::clock_24h(), false)
-    };
+    let lang = lock_or_recover(&st.cfg).lang.clone();
+    let snap = lock_or_recover(&st.store).snapshot(&lang, &resolved_lang(&lang), i18n::clock_24h(), false);
     let _ = app.emit("state", &snap);
 }
 
@@ -586,14 +620,13 @@ pub fn apply_lang(app: &AppHandle, lang: &str) {
 
 #[tauri::command]
 fn get_state(state: tauri::State<AppState>) -> state::Snapshot {
-    let store = state.store.lock().unwrap();
-    let cfg = state.cfg.lock().unwrap();
-    store.snapshot(&cfg.lang, &resolved_lang(&cfg.lang), i18n::clock_24h(), false)
+    let lang = lock_or_recover(&state.cfg).lang.clone();
+    lock_or_recover(&state.store).snapshot(&lang, &resolved_lang(&lang), i18n::clock_24h(), false)
 }
 
 #[tauri::command]
 fn get_usage(state: tauri::State<AppState>) -> usage::UsageSnapshot {
-    state.usage.lock().unwrap().clone()
+    lock_or_recover(&state.usage).clone()
 }
 
 #[tauri::command]
@@ -604,7 +637,7 @@ fn get_claude_auth() -> claude_auth::AuthState { claude_auth::state() }
 
 /// Asks one provider to read again, and says whether a reading is on its way. Claude's rate-limit
 /// wait stands, as on the Mac: asking early spends a request and can double the wait.
-pub(crate) fn refresh_provider(app: &AppHandle, provider: &str) -> bool {
+pub(crate) fn refresh_provider(_app: &AppHandle, provider: &str) -> bool {
     match provider {
         "claude" => {
             // Each profile enforces its own retry deadline. One throttled account
@@ -622,6 +655,7 @@ pub(crate) fn refresh_provider(app: &AppHandle, provider: &str) -> bool {
         "commandcode" => commandcode::request_refresh(),
         "qoder" => qoder::request_refresh(),
         "mistral" => mistral::request_refresh(),
+        "workbuddy" => workbuddy::request_refresh(),
         _ => return false,
     }
     true
@@ -674,6 +708,11 @@ fn get_qoder(state: tauri::State<AppState>) -> usage::UsageSnapshot {
 #[tauri::command]
 fn get_mistral(state: tauri::State<AppState>) -> usage::UsageSnapshot {
     state.mistral.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn get_workbuddy(state: tauri::State<AppState>) -> usage::UsageSnapshot {
+    state.workbuddy.lock().unwrap().clone()
 }
 
 #[tauri::command]
@@ -746,6 +785,8 @@ pub(crate) fn provider_page(provider: &str) -> Option<(&'static str, &'static st
         // The account page the SDK README documents (usage/plan and token minting live here)
         "qoder" => ("https://qoder.com/account/integrations", "qoder.com"),
         "mistral" => ("https://console.mistral.ai/billing", "console.mistral.ai"),
+        // WorkBuddy's own site; the usage it meters is local to the app, not a web dashboard
+        "workbuddy" => ("https://www.workbuddy.cn", "workbuddy.cn"),
         _ => return None,
     })
 }
@@ -800,9 +841,6 @@ fn set_hot(app: AppHandle, rects: Vec<[f64; 4]>, expanded: bool, probe: Option<[
     *HOT.lock().unwrap() = rects;
     backdrop::set_probe(probe);
     EXPANDED.store(expanded, std::sync::atomic::Ordering::Relaxed);
-    if expanded {
-        antigravity::request_hover_refresh();
-    }
 }
 
 /// Setting `WS_EX_TRANSPARENT` by hand instead looks like it should work, and does not: it applies
@@ -1027,7 +1065,7 @@ fn log_js(msg: String) {
 fn focus_session(app: AppHandle, id: String) -> bool {
     let ppid = {
         let st = app.state::<AppState>();
-        let store = st.store.lock().unwrap();
+        let store = lock_or_recover(&st.store);
         store.ppid_of(&id)
     };
     match ppid {
@@ -1040,7 +1078,7 @@ fn focus_session(app: AppHandle, id: String) -> bool {
 fn dismiss_session(app: AppHandle, id: String) {
     {
         let st = app.state::<AppState>();
-        let mut store = st.store.lock().unwrap();
+        let mut store = lock_or_recover(&st.store);
         store.dismiss(&id);
     }
     broadcast(&app);
@@ -1306,12 +1344,14 @@ fn ring_window<'a>(
         // The Mac sets headlineID "rolling", weeklyID "weekly".
         "opencode" => by_id("rolling"),
         "commandcode" => by_id("monthly"),
-        // Prepaid, so no limit: the headline is the account balance, else today's estimated spend.
-        "deepseek" => by_id("balance").or_else(|| by_id("today")),
+        "deepseek" => by_id("credits").or_else(|| by_id("balance")).or_else(|| by_id("today")),
         // getUsageInfo meters one plan window; the addon/org buckets are card-only rows.
         "qoder" => by_id("quota"),
         // Sorted descending by usage percentage in mistral::parse_budgets so windows[0] leads.
         "mistral" => windows.first(),
+        // WorkBuddy's ring is the context window its session is filling; the credit row has no
+        // denominator, so it must not fall through to Antigravity's lane picker and be ringed
+        "workbuddy" => by_id("context").or_else(|| windows.iter().find(|w| w.metered())),
         _ => antigravity_lane(windows, antigravity_limit, antigravity_model),
     }
 }
@@ -1363,26 +1403,87 @@ fn lane_is(w: &usage::LimitWindow, limit: &str) -> bool {
 pub(crate) fn snapshot_of(app: &AppHandle, id: &str) -> usage::UsageSnapshot {
     let st = app.state::<AppState>();
     match id {
-        "codex" => st.codex.lock().unwrap().clone(),
-        "cursor" => st.cursor.lock().unwrap().clone(),
-        "grok" => st.grok.lock().unwrap().clone(),
-        "copilot" => st.copilot.lock().unwrap().clone(),
-        "gemini" => st.antigravity.lock().unwrap().clone(),
-        "glm" => st.glm.lock().unwrap().clone(),
-        "deepseek" => st.deepseek.lock().unwrap().clone(),
-        "opencode" => st.opencode.lock().unwrap().clone(),
-        "commandcode" => st.commandcode.lock().unwrap().clone(),
-        "qoder" => st.qoder.lock().unwrap().clone(),
-        "mistral" => st.mistral.lock().unwrap().clone(),
-        _ => st.usage.lock().unwrap().clone(),
+        "codex" => lock_or_recover(&st.codex).clone(),
+        "cursor" => lock_or_recover(&st.cursor).clone(),
+        "grok" => lock_or_recover(&st.grok).clone(),
+        "copilot" => lock_or_recover(&st.copilot).clone(),
+        "gemini" => lock_or_recover(&st.antigravity).clone(),
+        "glm" => lock_or_recover(&st.glm).clone(),
+        "deepseek" => lock_or_recover(&st.deepseek).clone(),
+        "opencode" => lock_or_recover(&st.opencode).clone(),
+        "commandcode" => lock_or_recover(&st.commandcode).clone(),
+        "qoder" => lock_or_recover(&st.qoder).clone(),
+        "mistral" => lock_or_recover(&st.mistral).clone(),
+        "workbuddy" => lock_or_recover(&st.workbuddy).clone(),
+        _ => lock_or_recover(&st.usage).clone(),
     }
 }
 
 /// A provider's ring as a whole percentage, for the tray icon and the settings picker. A count
 /// window has no percentage to draw, so it is a dash.
+pub(crate) fn antigravity_composite_fraction(windows: &[usage::LimitWindow]) -> Option<f64> {
+    let is_argon = |w: &usage::LimitWindow| {
+        w.id.to_lowercase().contains("argon") || w.label.to_lowercase().contains("argon")
+    };
+    let is_claude_5h = |w: &usage::LimitWindow| {
+        !is_argon(w)
+            && (w.id.to_lowercase().contains("claude")
+                || w.id.to_lowercase().contains("gpt")
+                || w.id.to_lowercase().contains("3p")
+                || w.group.as_deref().unwrap_or("").to_lowercase().contains("claude"))
+            && (lane_is(w, "5h")
+                || w.id.to_lowercase().contains("five hour")
+                || w.id.to_lowercase().contains("5h"))
+    };
+    let is_gemini_5h = |w: &usage::LimitWindow| {
+        (w.id.to_lowercase().contains("gemini")
+            || w.group.as_deref().unwrap_or("").to_lowercase().contains("gemini"))
+            && (lane_is(w, "5h")
+                || w.id.to_lowercase().contains("five hour")
+                || w.id.to_lowercase().contains("5h"))
+    };
+
+    let w_argon = windows.iter().find(|w| is_argon(w));
+    let w_claude = windows.iter().find(|w| is_claude_5h(w));
+    let w_gemini = windows.iter().find(|w| is_gemini_5h(w));
+
+    let mut sum = 0.0f64;
+    let mut total_weight = 0.0f64;
+
+    if let Some(w) = w_argon {
+        if w.used.is_finite() {
+            sum += 0.25 * w.used.clamp(0.0, 1.0);
+            total_weight += 0.25;
+        }
+    }
+    if let Some(w) = w_claude {
+        if w.used.is_finite() {
+            sum += 0.25 * w.used.clamp(0.0, 1.0);
+            total_weight += 0.25;
+        }
+    }
+    if let Some(w) = w_gemini {
+        if w.used.is_finite() {
+            sum += 0.50 * w.used.clamp(0.0, 1.0);
+            total_weight += 0.50;
+        }
+    }
+
+    if total_weight > 0.0 {
+        Some((sum / total_weight).clamp(0.0, 1.0))
+    } else {
+        None
+    }
+}
+
 pub(crate) fn ring_fraction(app: &AppHandle, provider: &str, snap: &usage::UsageSnapshot) -> Option<f64> {
     if snap.status == "absent" {
         return None;
+    }
+    if provider == "gemini" {
+        if let Some(f) = antigravity_composite_fraction(&snap.windows) {
+            return Some(f);
+        }
     }
     let (limit, model) = {
         let st = app.state::<AppState>();
@@ -1517,6 +1618,141 @@ fn set_antigravity_prefs(app: AppHandle, limit: String, model: String) -> Antigr
     prefs
 }
 
+#[tauri::command]
+fn get_deepseek_display(app: AppHandle) -> String {
+    let st = app.state::<AppState>();
+    let c = st.cfg.lock().unwrap();
+    config::deepseek_display_or_default(&c.deepseek_display)
+}
+
+#[tauri::command]
+fn set_deepseek_display(app: AppHandle, display: String) -> String {
+    let chosen = config::deepseek_display_or_default(&display);
+    {
+        let st = app.state::<AppState>();
+        let mut c = st.cfg.lock().unwrap();
+        c.deepseek_display = chosen.clone();
+        config::save(&c);
+    }
+    deepseek_harness::apply_display(&app, &chosen);
+    tray::refresh_menu(&app);
+    chosen
+}
+
+#[tauri::command]
+fn get_antialias(app: AppHandle) -> String {
+    let st = app.state::<AppState>();
+    let c = st.cfg.lock().unwrap();
+    config::antialias_border_or_default(&c.antialias_border)
+}
+
+#[tauri::command]
+fn set_antialias(app: AppHandle, mode: String) -> String {
+    set_antialias_border(app, mode)
+}
+
+#[tauri::command]
+fn get_antialias_border(app: AppHandle) -> String {
+    let st = app.state::<AppState>();
+    let c = st.cfg.lock().unwrap();
+    config::antialias_border_or_default(&c.antialias_border)
+}
+
+#[tauri::command]
+fn set_antialias_border(app: AppHandle, mode: String) -> String {
+    let chosen = config::antialias_border_or_default(&mode);
+    {
+        let st = app.state::<AppState>();
+        let mut c = st.cfg.lock().unwrap();
+        c.antialias_border = chosen.clone();
+        c.antialias = chosen.clone();
+        config::save(&c);
+    }
+    let _ = app.emit("antialias_border", &chosen);
+    let _ = app.emit("antialias", &chosen);
+    chosen
+}
+
+#[tauri::command]
+fn get_antialias_internal(app: AppHandle) -> String {
+    let st = app.state::<AppState>();
+    let c = st.cfg.lock().unwrap();
+    config::antialias_internal_or_default(&c.antialias_internal)
+}
+
+#[tauri::command]
+fn set_antialias_internal(app: AppHandle, mode: String) -> String {
+    let chosen = config::antialias_internal_or_default(&mode);
+    {
+        let st = app.state::<AppState>();
+        let mut c = st.cfg.lock().unwrap();
+        c.antialias_internal = chosen.clone();
+        config::save(&c);
+    }
+    let _ = app.emit("antialias_internal", &chosen);
+    chosen
+}
+
+#[tauri::command]
+fn get_border_thickness(app: AppHandle) -> f64 {
+    let st = app.state::<AppState>();
+    let c = st.cfg.lock().unwrap();
+    config::clamp_border_thickness(c.border_thickness)
+}
+
+#[tauri::command]
+fn set_border_thickness(app: AppHandle, thickness: f64) -> f64 {
+    let chosen = config::clamp_border_thickness(thickness);
+    {
+        let st = app.state::<AppState>();
+        let mut c = st.cfg.lock().unwrap();
+        c.border_thickness = chosen;
+        config::save(&c);
+    }
+    let _ = app.emit("border_thickness", chosen);
+    chosen
+}
+
+#[tauri::command]
+fn get_border_color(app: AppHandle) -> String {
+    let st = app.state::<AppState>();
+    let c = st.cfg.lock().unwrap();
+    config::border_color_or_default(&c.border_color)
+}
+
+#[tauri::command]
+fn set_border_color(app: AppHandle, color: String) -> String {
+    let chosen = config::border_color_or_default(&color);
+    {
+        let st = app.state::<AppState>();
+        let mut c = st.cfg.lock().unwrap();
+        c.border_color = chosen.clone();
+        config::save(&c);
+    }
+    let _ = app.emit("border_color", &chosen);
+    chosen
+}
+
+#[tauri::command]
+fn get_border_opacity(app: AppHandle) -> f64 {
+    let st = app.state::<AppState>();
+    let c = st.cfg.lock().unwrap();
+    config::clamp_border_opacity(c.border_opacity)
+}
+
+#[tauri::command]
+fn set_border_opacity(app: AppHandle, opacity: f64) -> f64 {
+    let chosen = config::clamp_border_opacity(opacity);
+    {
+        let st = app.state::<AppState>();
+        let mut c = st.cfg.lock().unwrap();
+        c.border_opacity = chosen;
+        config::save(&c);
+    }
+    let _ = app.emit("border_opacity", chosen);
+    chosen
+}
+
 /// Which providers get a ring on the notch. An empty list means every provider.
 #[tauri::command]
 fn get_notch_slots(app: AppHandle) -> Vec<config::TraySlot> {
@@ -1544,6 +1780,8 @@ fn set_notch_slots(app: AppHandle, slots: Vec<config::TraySlot>) {
     };
     // The notch is a separate window and draws its own cells, so it has to be told.
     let _ = app.emit("notch_slots", list);
+    // 托盘菜单只列已启用的供应商，切换后立即更新。
+    tray::refresh_menu(&app);
 }
 
 /// The application's own icon, so the settings window shows what the taskbar shows.
@@ -1903,12 +2141,13 @@ pub fn provider_label(id: &str) -> &'static str {
         "deepseek" => "DeepSeek Harness",
         "qoder" => "Qoder",
         "mistral" => "Mistral",
+        "workbuddy" => "WorkBuddy",
         _ => "Claude",
     }
 }
 
 /// Every provider the tray menu can offer, in the order the notch shows them.
-pub const TRAY_PROVIDER_IDS: [&str; 12] = ["claude", "codex", "glm", "opencode", "commandcode", "cursor", "grok", "copilot", "gemini", "deepseek", "qoder", "mistral"];
+pub const TRAY_PROVIDER_IDS: [&str; 13] = ["claude", "codex", "glm", "opencode", "commandcode", "cursor", "grok", "copilot", "gemini", "deepseek", "qoder", "mistral", "workbuddy"];
 
 /// Draws the icon and writes the tooltip. Shared by the polling thread and by the settings window,
 /// so a change made in settings shows up at once rather than on the next poll.
@@ -1978,7 +2217,7 @@ fn start_tray_updater(app: AppHandle) {
 fn ack_scan(app: &AppHandle) -> bool {
     let need = {
         let st = app.state::<AppState>();
-        let store = st.store.lock().unwrap();
+        let store = lock_or_recover(&st.store);
         store.has_done()
     };
     if !need {
@@ -1992,7 +2231,7 @@ fn ack_scan(app: &AppHandle) -> bool {
     let fg_name = maps.name.get(&fg).cloned().unwrap_or_default();
     let fg_is_claude_desktop = fg_name.contains("claude") && !fg_name.contains("codenotch");
     let st = app.state::<AppState>();
-    let mut store = st.store.lock().unwrap();
+    let mut store = lock_or_recover(&st.store);
     store.ack_done(|s| {
         if s.ppid == 0 {
             fg_is_claude_desktop
@@ -2017,6 +2256,26 @@ fn attach_console() {
 }
 #[cfg(not(windows))]
 fn attach_console() {}
+
+#[cfg(windows)]
+fn init_hidden_console() {
+    use windows::Win32::System::Console::{AllocConsole, GetConsoleWindow, SetConsoleCtrlHandler};
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+    unsafe {
+        unsafe extern "system" fn handler(_: u32) -> windows::Win32::Foundation::BOOL {
+            windows::Win32::Foundation::BOOL(1)
+        }
+        if AllocConsole().is_ok() {
+            let hwnd = GetConsoleWindow();
+            if !hwnd.0.is_null() {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+            let _ = SetConsoleCtrlHandler(Some(handler), true);
+        }
+    }
+}
+#[cfg(not(windows))]
+fn init_hidden_console() {}
 
 fn report(r: Result<String, String>) {
     let msg = match r {
@@ -2062,6 +2321,7 @@ fn adopt_system_proxy() {
 fn adopt_system_proxy() {}
 
 fn main() {
+    install_panic_hook();
     adopt_system_proxy();
     let args: Vec<String> = std::env::args().collect();
     if let Some(cmd) = args.get(1) {
@@ -2101,12 +2361,18 @@ fn main() {
         }
     }
 
+    #[cfg(windows)]
+    init_hidden_console();
+
     let cfg = config::load();
     let port = cfg.port;
 
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|arg| arg == "--hook-start") {
+                return;
+            }
             // Opening Codenotch again while it runs brings Settings forward, as on the Mac: with the
             // tray icon hidden it is the way back. Logged too, for a rebuild that was not picked up.
             applog(&format!("single instance: another launch was refused; the running instance is build={BUILD} — quit it from the tray first if you just rebuilt"));
@@ -2128,6 +2394,7 @@ fn main() {
             commandcode: Mutex::new(commandcode::load_persisted()),
             qoder: Mutex::new(qoder::load_persisted()),
             mistral: Mutex::new(mistral::load_persisted()),
+            workbuddy: Mutex::new(workbuddy::load_persisted()),
             glyphs: Mutex::new(Default::default()),
             activity: Mutex::new(Vec::new()),
         })
@@ -2171,6 +2438,7 @@ fn main() {
             get_commandcode,
             get_qoder,
             get_mistral,
+            get_workbuddy,
             get_glyphs,
             get_activity,
             open_data_dir,
@@ -2213,6 +2481,20 @@ fn main() {
             set_notch_slots,
             get_antigravity_prefs,
             set_antigravity_prefs,
+            get_deepseek_display,
+            set_deepseek_display,
+            get_antialias,
+            set_antialias,
+            get_antialias_border,
+            set_antialias_border,
+            get_antialias_internal,
+            set_antialias_internal,
+            get_border_thickness,
+            set_border_thickness,
+            get_border_color,
+            set_border_color,
+            get_border_opacity,
+            set_border_opacity,
             get_app_icon,
             get_ui_flags,
             set_ui_flags,
@@ -2258,7 +2540,10 @@ fn main() {
             updater::check_on_launch(&handle);
             // Honours the saved switches: a notch hidden last time stays hidden.
             apply_visibility(&handle);
-            server::start(handle.clone(), port);
+            server::start(handle.clone(), port).map_err(|error| {
+                applog(&format!("event server: {error}"));
+                std::io::Error::other(error)
+            })?;
             watcher::start(handle.clone());
             usage::start(handle.clone());
             codex::start(handle.clone());
@@ -2272,6 +2557,7 @@ fn main() {
             commandcode::start(handle.clone());
             qoder::start(handle.clone());
             mistral::start(handle.clone());
+            workbuddy::start(handle.clone());
             activity::start(handle.clone());
             reset_watch::start(handle.clone());
             // Collecting glyphs may read icon resources out of a few executables; do it off the main thread and push when done
@@ -2301,7 +2587,7 @@ fn main() {
                 std::thread::sleep(std::time::Duration::from_secs(30));
                 let changed = {
                     let st = sweeper.state::<AppState>();
-                    let mut s = st.store.lock().unwrap();
+                    let mut s = lock_or_recover(&st.store);
                     s.sweep()
                 };
                 if changed {
@@ -2311,7 +2597,7 @@ fn main() {
             // Persist the config (codenotch-hook reads the port from it)
             {
                 let st = handle.state::<AppState>();
-                let c = st.cfg.lock().unwrap();
+                let c = lock_or_recover(&st.cfg);
                 config::save(&c);
             }
             Ok(())
@@ -2322,7 +2608,10 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{cursor_in_hot, drop_placement, glide_curve, notch_window_size, ring_window, Screen, HOT_PAD, NOTCH_H, NOTCH_W};
+    use super::{
+        antigravity_composite_fraction, cursor_in_hot, drop_placement, glide_curve, notch_window_size, ring_window,
+        Screen, HOT_PAD, NOTCH_H, NOTCH_W,
+    };
     use crate::usage::LimitWindow;
 
     #[test]
@@ -2647,5 +2936,37 @@ mod tests {
     fn a_request_count_still_leads_when_it_is_all_there_is() {
         let requests = LimitWindow { id: "requests".into(), count: Some(79), ..Default::default() };
         assert_eq!(pick("gemini", std::slice::from_ref(&requests)), Some("requests"));
+    }
+
+    #[test]
+    fn antigravity_composite_fraction_uses_25_argon_25_claude_50_gemini_5h() {
+        let windows = [
+            LimitWindow {
+                id: "Claude and GPT models Argon Weekly Limit".into(),
+                label: "Argon".into(),
+                used: 0.40,
+                ..Default::default()
+            },
+            LimitWindow {
+                id: "Claude and GPT models Five Hour Limit".into(),
+                label: "Claude/GPT · 5h".into(),
+                used: 0.20,
+                ..Default::default()
+            },
+            LimitWindow {
+                id: "Gemini Models Five Hour Limit".into(),
+                label: "Gemini Models · 5h".into(),
+                used: 0.10,
+                ..Default::default()
+            },
+            LimitWindow {
+                id: "Gemini Models Weekly Limit".into(),
+                label: "Gemini Models · Weekly".into(),
+                used: 0.90,
+                ..Default::default()
+            },
+        ];
+        let frac = antigravity_composite_fraction(&windows).expect("composite fraction");
+        assert!((frac - 0.20).abs() < 1e-5);
     }
 }

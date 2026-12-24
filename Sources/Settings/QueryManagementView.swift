@@ -86,6 +86,9 @@ struct QueryManagementView: View {
                                     Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { store.signOut(providerID: entry.id) }
                                     Divider()
                                 }
+                                if catalog.siblings(of: entry).contains(where: \.enabled) {
+                                    Button("Use Only This", systemImage: "checkmark.circle") { catalog.useOnly(entry.id) }
+                                }
                                 Button("Delete provider", systemImage: "trash", role: .destructive) { deleting = entry }
                             } label: { Image(systemName: "ellipsis") }
                             .menuStyle(.borderlessButton).fixedSize().help("Provider actions")
@@ -120,6 +123,8 @@ struct QueryManagementView: View {
                     do {
                         try catalog.delete(deleting.id)
                         expandedEntries.remove(deleting.id)
+                        // 在设置中添加的账号一并移除登记，否则下次扫描会把条目加回来。
+                        if deleting.usesLocalAccount { preferences.removeProfile(id: deleting.nativeID) }
                     } catch { problem = error.localizedDescription }
                 }
                 deleting = nil

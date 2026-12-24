@@ -340,6 +340,8 @@ build-ci: gen
 		'<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
 		'<plist version="1.0"><dict>' \
 		'<key>com.apple.security.cs.disable-library-validation</key><true/>' \
+		'<key>com.apple.security.automation.apple-events</key><true/>' \
+		'<key>com.apple.security.personal-information.calendars</key><true/>' \
 		'</dict></plist>' > $(CI_ENTITLEMENTS)
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DEST)' \
 		-configuration Release -derivedDataPath $(CI_DERIVED) \
@@ -353,7 +355,7 @@ build-ci: gen
 	@# on the machine that built it, not something to hand to a stranger who
 	@# downloaded a build. `-exportArchive` drops it, but that is precisely the
 	@# step needing the Developer ID identity, so the signature is replaced
-	@# here instead, carrying the one entitlement above and nothing else.
+	@# here instead, carrying the entitlements above and nothing else.
 	@#
 	@# The outer bundle only: the framework beside it keeps the signature it
 	@# was built with, and re-sealing the app recomputes its hashes anyway.

@@ -150,14 +150,32 @@ struct QueryKeychain: QuerySecretStorage {
 final class QueryCatalog: ObservableObject {
     @Published private(set) var entries: [QueryEntry]
     @Published private(set) var problem: String?
-    let automaticProviders: [UsageProvider]
+    private(set) var automaticProviders: [UsageProvider]
     let secrets: QuerySecretStorage
     var onChange: ((Set<String>) -> Void)?
     private let defaults: UserDefaults
     private let storageKey = "queryEntries.v1"
     /// 首次导入时默认停用的内置来源，用户开启后保持原状。
     static let offByDefault: Set<String> = ["kimi", "kiro", "grokbot", "muse", OMLXIdentity.providerID,
-                                              "higgsfield", "krea", "manual"]
+                                              "higgsfield", "krea", "manual", "amp", "apify", "kilo", "qianwenai",
+                                              "mistral", "venice", "droid", "mimo", "qwenai", TasksProvider.providerID]
+
+    private static let importedKey = "upstreamAutomaticProviders.v1"
+
+    private static func startsOff(_ id: String) -> Bool {
+        offByDefault.contains(id) || KiroProfile.slug(fromProviderID: id) != nil
+    }
+
+    private static func automaticEntry(_ provider: UsageProvider, enabled: Bool) -> QueryEntry {
+        var entry = QueryEntry()
+        entry.id = provider.id
+        entry.name = provider.displayName
+        entry.icon.value = provider.glyph.rawValue
+        entry.enabled = enabled
+        entry.mode = .automatic
+        entry.nativeID = provider.id
+        return entry
+    }
 
     init(providers: [UsageProvider], disconnected: Set<String>, defaults: UserDefaults = .standard,
          secrets: QuerySecretStorage = QueryKeychain()) {
@@ -173,26 +191,22 @@ final class QueryCatalog: ObservableObject {
             }
         } else {
             entries = providers.map { provider in
-                var entry = QueryEntry()
-                entry.id = provider.id
-                entry.name = provider.displayName
-                entry.icon.value = provider.glyph.rawValue
-                entry.enabled = !disconnected.contains(provider.id) && !Self.offByDefault.contains(provider.id)
-                entry.mode = .automatic
-                entry.nativeID = provider.id
-                return entry
+                Self.automaticEntry(provider, enabled: !disconnected.contains(provider.id)
+                    && !Self.startsOff(provider.id))
             }
             defaults.set(try? JSONEncoder().encode(entries), forKey: storageKey)
         }
         if problem == nil {
             // Import newly supported sources once; a later deletion must stay deleted.
-            let key = "upstreamAutomaticProviders.v1"
+            let key = Self.importedKey
             let known = Set(defaults.stringArray(forKey: key) ?? [])
             let introduced: Set<String> = ["deepseek", "devin", "commandcode", "ollama", "ollama-local", "lmstudio", "kimi", "kiro", "minimax", "qoder",
                                            "grokbot", "muse", OMLXIdentity.providerID,
-                                           "higgsfield", "krea", "manual"]
+                                           "higgsfield", "krea", "manual", "amp", "apify", "kilo", "qianwenai",
+                                           "mistral", "venice", "droid", "mimo", "qwenai", TasksProvider.providerID]
             for provider in providers where !known.contains(provider.id)
                 && (introduced.contains(provider.id) || CodexProfile.slug(fromProviderID: provider.id) != nil
+                    || KiroProfile.slug(fromProviderID: provider.id) != nil
                     || GrokProfile.slug(fromProviderID: provider.id) != nil
                     || CommandCodeProfile.slug(fromProviderID: provider.id) != nil
                     || AntigravityProfile.slug(fromProviderID: provider.id) != nil) {
@@ -200,14 +214,8 @@ final class QueryCatalog: ObservableObject {
                 // Keep that user-owned query instead of adding a second row for
                 // the same account when the built-in provider is introduced.
                 guard !entries.contains(where: { $0.nativeID == provider.id }) else { continue }
-                var entry = QueryEntry()
-                entry.id = provider.id
-                entry.name = provider.displayName
-                entry.icon.value = provider.glyph.rawValue
-                entry.enabled = !disconnected.contains(provider.id) && !Self.offByDefault.contains(provider.id)
-                entry.mode = .automatic
-                entry.nativeID = provider.id
-                entries.append(entry)
+                entries.append(Self.automaticEntry(provider, enabled: !disconnected.contains(provider.id)
+                    && !Self.startsOff(provider.id)))
             }
             defaults.set(Array(known.union(providers.map(\.id))).sorted(), forKey: key)
             defaults.set(try? JSONEncoder().encode(entries), forKey: storageKey)
@@ -219,6 +227,31 @@ final class QueryCatalog: ObservableObject {
             ConfiguredUsageProvider(entry: entry,
                 automatic: automaticProviders.first { $0.id == entry.nativeID }, secrets: secrets)
         }
+    }
+
+    /// 换上重新发现的账号供应商。新账号导入为条目；已删除的条目只有在设置中重新添加账号时才会恢复。
+    func syncProfiles(_ incoming: [UsageProvider], configured: Set<String>) {
+        let isProfile = { (id: String) in ProfileFamily.family(forProviderID: id) != nil }
+        let previous = Set(automaticProviders.map(\.id))
+        automaticProviders = incoming + automaticProviders.filter { !isProfile($0.id) }
+        guard problem == nil else { return }
+        var known = Set(defaults.stringArray(forKey: Self.importedKey) ?? [])
+        var changed = previous.symmetricDifference(automaticProviders.map(\.id))
+        for provider in incoming {
+            guard !entries.contains(where: { $0.nativeID == provider.id }) else { continue }
+            guard configured.contains(provider.id) || !known.contains(provider.id) else { continue }
+            let entry = Self.automaticEntry(provider, enabled: true)
+            let family = ProfileFamily.family(forProviderID: provider.id)
+            if let sibling = entries.lastIndex(where: { ProfileFamily.family(forProviderID: $0.nativeID) == family }) {
+                entries.insert(entry, at: sibling + 1)
+            } else {
+                entries.append(entry)
+            }
+        }
+        known.formUnion(incoming.map(\.id))
+        defaults.set(known.sorted(), forKey: Self.importedKey)
+        changed = Set(entries.filter { $0.usesLocalAccount && changed.contains($0.nativeID) }.map(\.id))
+        persist(changed)
     }
 
     func automaticEntryIDs(for nativeID: String) -> [String] {
@@ -247,6 +280,29 @@ final class QueryCatalog: ObservableObject {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         guard entries[index].enabled != enabled else { return }
         entries[index].enabled = enabled
+        persist([])
+    }
+
+    /// 同一供应商的其他本机账号条目，用于“仅使用此账号”。
+    func siblings(of entry: QueryEntry) -> [QueryEntry] {
+        guard entry.usesLocalAccount, let family = ProfileFamily.family(forProviderID: entry.nativeID) else { return [] }
+        return entries.filter {
+            $0.id != entry.id && $0.usesLocalAccount && ProfileFamily.family(forProviderID: $0.nativeID) == family
+        }
+    }
+
+    /// 启用此条目并停用同供应商的其他本机账号，占用原先启用账号的位置。
+    func useOnly(_ id: String) {
+        guard let entry = entries.first(where: { $0.id == id }) else { return }
+        let siblingIDs = Set(siblings(of: entry).map(\.id))
+        if let active = entries.firstIndex(where: { siblingIDs.contains($0.id) && $0.enabled }),
+           let current = entries.firstIndex(where: { $0.id == id }) {
+            entries.swapAt(active, current)
+        }
+        for index in entries.indices {
+            if entries[index].id == id { entries[index].enabled = true }
+            else if siblingIDs.contains(entries[index].id) { entries[index].enabled = false }
+        }
         persist([])
     }
 

@@ -45,6 +45,9 @@ jobs:
       - name: Test the shipped language set
         run: node --test scripts/test-language-set.cjs
 
+      - name: Test a missing card string falls back to English
+        run: node --test scripts/test-ui-fallback.cjs
+
       - name: Test account and taskbar controls
         run: node --test test-accounts-taskbar.cjs
 

@@ -129,20 +129,8 @@ enum Sites {
         parse: { json in
             let payload = try DeepSeekUsage.payload(fromJSON: json)
             let reading = try DeepSeekUsage.reading(fromJSON: payload.summary)
-            var windows = [LimitWindow(
-                id: "spend",
-                label: L10n.t("Account usage (\(reading.currency))"),
-                usedFraction: reading.usedFraction,
-                money: UsageMoneyBreakdown(currency: reading.currency,
-                                           spent: reading.spent,
-                                           remaining: reading.balance)
-            )]
-            if let availableTokens = reading.availableTokens {
-                windows.append(LimitWindow(id: "available-tokens",
-                                           label: "Available tokens (estimate)",
-                                           detail: "\(LimitWindow.compact(availableTokens)) available"))
-            }
-            return windows
+            let displayMode = Preferences.storedDeepSeekDisplayMode()
+            return DeepSeekUsage.windows(from: reading, displayMode: displayMode)
         }
     )
 
@@ -273,6 +261,304 @@ enum Sites {
         headlineID: "week",
         weeklyID: "week",
         parse: { try QianwenUsage.windows(fromJSON: $0) }
+    )
+
+    /// Xiaomi MiMo's Token Plan is read the same way QianwenAI's is: the plan's
+    /// own gateway (`token-plan-*.xiaomimimo.com/v1`) answers a `tp-` key only
+    /// for `/models` and `/chat/completions` and 404s every usage path, so the
+    /// numbers live on the platform console, authorized by the browser session
+    /// cookie. The user signs in inside Codenotch's own WKWebView, and the site
+    /// script reads the console's `tokenPlan/usage` (and `/detail` for the reset
+    /// moment) with that session — never the key, never `~/.mimo` off disk.
+    static let mimo = WebSessionProvider.Site(
+        id: "mimo",
+        displayName: "MiMo",
+        glyph: .mimo,
+        origin: URL(string: "https://platform.xiaomimimo.com/")!,
+        script: #"""
+        // The usage reading is the whole ring; `/detail` only names the reset
+        // moment and the plan, so a failure there must not cost the quota.
+        const usage = await fetch('/api/v1/tokenPlan/usage', {
+            credentials: 'include',
+            headers: { 'Accept': 'application/json' }
+        });
+        let detailBody = '';
+        try {
+            const detail = await fetch('/api/v1/tokenPlan/detail', {
+                credentials: 'include',
+                headers: { 'Accept': 'application/json' }
+            });
+            if (detail.status >= 200 && detail.status < 300) detailBody = await detail.text();
+        } catch (_) {}
+        return JSON.stringify({
+            status: usage.status,
+            body: JSON.stringify({ usage: await usage.text(), detail: detailBody })
+        });
+        """#,
+        authProbeScript: #"""
+        try {
+            // Signed out is HTTP 401 here with a `loginUrl`, so the transport
+            // status is what decides; a 200 that carries `code` 401 is the same
+            // dead session one layer down.
+            const response = await fetch('/api/v1/tokenPlan/usage', {
+                credentials: 'include',
+                headers: { 'Accept': 'application/json' }
+            });
+            if (response.status < 200 || response.status >= 300) {
+                return JSON.stringify({ authenticated: false });
+            }
+            let envelope = null;
+            try { envelope = JSON.parse(await response.text()); } catch (_) {}
+            if (envelope && typeof envelope.code === 'number' && envelope.code !== 0) {
+                return JSON.stringify({ authenticated: false });
+            }
+            // The account identity a switch has to see change: the `userId`
+            // cookie the console session carries, digested. Two accounts would
+            // share a fingerprint only if that cookie were httpOnly and absent,
+            // which blunts account-switch detection but never the reading.
+            let fingerprint = null;
+            try {
+                const match = document.cookie.match(/(?:^|;\s*)userId=([^;]*)/);
+                let seed = match ? decodeURIComponent(match[1]) : null;
+                if (!seed) {
+                    const detail = await fetch('/api/v1/tokenPlan/detail', {
+                        credentials: 'include',
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    const body = JSON.parse(await detail.text());
+                    const plan = (body && body.data) || body;
+                    seed = String((plan && plan.planCode) || '') + '|'
+                         + String((plan && plan.currentPeriodEnd) || '');
+                }
+                const bytes = new TextEncoder().encode(seed);
+                const digest = await crypto.subtle.digest('SHA-256', bytes);
+                fingerprint = Array.from(new Uint8Array(digest))
+                    .map(byte => byte.toString(16).padStart(2, '0')).join('');
+            } catch (_) {}
+            return JSON.stringify({ authenticated: true, fingerprint });
+        } catch (_) { return JSON.stringify({ authenticated: false }); }
+        """#,
+        // Sign-out has to take Xiaomi's own SSO host with it: the session cookie
+        // that authorizes the console lives behind `account.xiaomi.com`, and
+        // `origin.host` is added by `signOut()`. Left behind, the next sign-in
+        // would go straight through as the old account.
+        associatedHosts: ["account.xiaomi.com"],
+        // Confirm once when the window closes, the way DeepSeek does. The login
+        // is a round-trip through Xiaomi's SSO host (`account.xiaomi.com`) and
+        // back to the console, and the sign-in poll cannot reliably see a
+        // logged-out -> logged-in change across that hop: it either samples the
+        // console just before it hands off to SSO, or SSO returns it to the very
+        // page it already probed (so the once-per-page dedup skips it). The final
+        // authenticated state is confirmed on close instead — dependable, and it
+        // keeps a request off the usage endpoint while a password is being typed.
+        pollsDuringSignIn: false,
+        // A refused read here is the site retiring its own console session
+        // cookie, not the user signing out: the SSO session behind the page
+        // still answers, so reloading the console mints a fresh cookie with no
+        // credentials — the sign-in window opens "already logged in" the moment
+        // after the ring went dark, and closing it brought the percentage back.
+        // One 401 used to flip `hasSignedIn`, which every later refresh then
+        // short-circuits on without touching the network, so the ring stayed
+        // dark until that manual cycle by hand. One silent reload and one more
+        // read automate it; if the reload is refused too, the session is
+        // genuinely gone and it asks the user just as before.
+        reloadsSessionOnAuthFailure: true,
+        // The coding-plan screen, under a real path — the origin alone lands on a
+        // marketing page that never offers the sign-in, and `/console/balance` is
+        // not where the Token Plan reports. Both the sign-in window and the
+        // manage link open this path. The origin itself stays the bare host: it
+        // is what cookie clearing and the probe's `matchesOrigin` key on.
+        managePath: "console/plan-manage",
+        initialPath: "console/plan-manage",
+        // The one allowance the Token Plan reports, under the plan's own period
+        // rather than a calendar month (see `MiMoUsage`), so it is the headline
+        // ring and there is no weekly one to declare.
+        headlineID: "month",
+        parse: { try MiMoUsage.windows(fromJSON: $0) }
+    )
+
+    /// Qwen.ai's Plus/Pro allowance has no API in `qwen code`'s OAuth protocol:
+    /// that token is scoped to model calls and the CLI only learns it is out of
+    /// credits when a request comes back 402. The number behind the console's
+    /// Usage & Billing page lives on an entitlement service keyed by the *web*
+    /// session, so the user signs into `chat.qwen.ai` in Codenotch's own
+    /// WKWebView and the page script borrows its access token — the same shape
+    /// as QianwenAI's and MiMo's console reading, never the CLI's token file.
+    static let qwenAI = WebSessionProvider.Site(
+        id: "qwenai",
+        displayName: "Qwen.ai",
+        glyph: .qwenAI,
+        origin: URL(string: "https://chat.qwen.ai/")!,
+        script: #"""
+        // The console keeps its bearer in page storage, but renews it on the
+        // *auth* host (auth.qwen.ai/api/v2/auths/refresh), not on the chat page,
+        // and does so three minutes before expiry. A WebView open for days used
+        // to keep a token that had silently aged out: every read was refused,
+        // and only opening the sign-in popup reloaded the page and fixed it.
+        const refreshBearer = async () => {
+            try {
+                const response = await fetch(
+                    'https://auth.qwen.ai/api/v2/auths/refresh',
+                    { credentials: 'include', headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'Version': '0.3.52', 'source': 'h5',
+                        'x-request-origin': location.origin
+                    } });
+                if (!response.ok) return '';
+                const body = await response.json();
+                return (body && body.data && body.data.access_token)
+                    || (body && body.access_token) || '';
+            } catch (_) { return ''; }
+        };
+        const readToken = async () => {
+            let state = null;
+            try { state = JSON.parse(localStorage.getItem('qwen_access_token_state') || 'null'); }
+            catch (_) {}
+            let token = (state && typeof state.token === 'string') ? state.token : '';
+            let expiresAt = Number(state && state.expiresAt);
+            // The console stores milliseconds; older entries are seconds.
+            if (expiresAt > 0 && expiresAt < 100000000000) expiresAt *= 1000;
+            if (!token || (Number.isFinite(expiresAt) && expiresAt - Date.now() < 180000)) {
+                token = await refreshBearer() || token;
+            }
+            return token || localStorage.getItem('token') || '';
+        };
+        let token = await readToken();
+        if (!token) {
+            return JSON.stringify({ status: 401,
+                body: '{"errorCode":"NOT_LOGIN","httpCode":401,"success":false}' });
+        }
+        // The console's own default query fields. The entitlement host is on
+        // `qwen.com`, not `qwen.ai`, and answers CORS for this origin with
+        // credentials, so the same bearer works from the page.
+        const common = 'biz_id=ai_qwen&chat_client=h5&device=pc&fr=pc&pr=qwen-i18n&la='
+            + encodeURIComponent(navigator.language || 'en-US') + '&tz='
+            + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
+            + '&wv=0.3.52';
+        const entitlement = async (path) => {
+            const call = async (bearer) => {
+                try {
+                    const response = await fetch('https://sg-entitlement.qwen.com' + path, {
+                        credentials: 'include', headers: {
+                            'Accept': 'application/json',
+                            'Authorization': 'Bearer ' + bearer,
+                            'Version': '0.3.52', 'source': 'h5'
+                        }
+                    });
+                    const text = await response.text();
+                    let status = response.status;
+                    try {
+                        const body = JSON.parse(text);
+                        // Signed out is HTTP 200 with a body-level NOT_LOGIN on
+                        // this service; the transport status is not the answer.
+                        if (body && (body.success === false || body.errorCode === 'NOT_LOGIN'
+                            || Number(body.httpCode) === 401)) status = 401;
+                    } catch (_) {}
+                    return { status: status, text: text };
+                } catch (_) {
+                    return { status: 0, text: '' };
+                }
+            };
+            let result = await call(token);
+            if (result.status === 401) {
+                // A bearer can be retired before its stated expiry. One fresh
+                // token and one more read, the way the console's own request
+                // layer recovers, before handing a refusal to the provider.
+                const fresh = await refreshBearer();
+                if (fresh && fresh !== token) {
+                    token = fresh;
+                    result = await call(fresh);
+                }
+            }
+            return result;
+        };
+        // `agent/usage` owns the percentage and the reset; the credits history
+        // only supplies the "credits left" count for the tooltip.
+        const usage = await entitlement('/api/entitlement/agent/usage?' + common);
+        const credits = await entitlement(
+            '/api/entitlement/credits/credits/history?pageNum=1&pageSize=20&' + common);
+        return JSON.stringify({
+            status: usage.status,
+            body: JSON.stringify({ usage: usage.text, credits: credits.text })
+        });
+        """#,
+        fidelity: .derived,
+        authProbeScript: #"""
+        try {
+            // The console's own session state is the liveness signal. The
+            // entitlement credit-status endpoint this probed first is feature-flagged:
+            // on an account without that flag it answers success:false even
+            // with a valid web session, so a finished login was never committed
+            // and the ring stayed dark until the button was pressed twice.
+            const refreshBearer = async () => {
+                try {
+                    const response = await fetch(
+                        'https://auth.qwen.ai/api/v2/auths/refresh',
+                        { credentials: 'include', headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'Version': '0.3.52', 'source': 'h5',
+                            'x-request-origin': location.origin
+                        } });
+                    if (!response.ok) return '';
+                    const body = await response.json();
+                    return (body && body.data && body.data.access_token)
+                        || (body && body.access_token) || '';
+                } catch (_) { return ''; }
+            };
+            let state = null;
+            try { state = JSON.parse(localStorage.getItem('qwen_access_token_state') || 'null'); }
+            catch (_) {}
+            let token = (state && typeof state.token === 'string') ? state.token : '';
+            let expiresAt = Number(state && state.expiresAt);
+            if (expiresAt > 0 && expiresAt < 100000000000) expiresAt *= 1000;
+            // Refresh three minutes early, the console's own margin, so a
+            // valid session is never mistaken for a signed-out one.
+            if (!token || (Number.isFinite(expiresAt) && expiresAt - Date.now() < 180000)) {
+                token = await refreshBearer() || token;
+            }
+            if (!token) token = localStorage.getItem('token') || '';
+            if (!token) return JSON.stringify({ authenticated: false });
+            // The digest, not the token: the account identity a switch has to
+            // see change, while the bearer stays in the page's own storage.
+            const bytes = new TextEncoder().encode(token);
+            const digest = await crypto.subtle.digest('SHA-256', bytes);
+            const fingerprint = Array.from(new Uint8Array(digest))
+                .map(byte => byte.toString(16).padStart(2, '0')).join('');
+            return JSON.stringify({ authenticated: true, fingerprint });
+        } catch (_) { return JSON.stringify({ authenticated: false }); }
+        """#,
+        // The account details behind these bodies are not ours to record.
+        logsResponseBody: false,
+        // Sign-out has to take the entitlement host (and the SSO host behind
+        // the web login) with it, or the next sign-in walks straight back in
+        // as the previous account.
+        associatedHosts: ["sg-entitlement.qwen.com", "sg-member.qwen.com", "auth.qwen.ai"],
+        // The login lands back on this origin and the token appears in its
+        // page storage, so watch the sheet and commit a finished login as it
+        // happens. The probe is local and cheap — it never asks a throttled
+        // endpoint — and the close path still confirms a login completed in a
+        // popup that leaves this page's URL unchanged.
+        pollsDuringSignIn: true,
+        // The script renews a near-expired bearer itself and retries one
+        // refused read. A page reload is the last resort before declaring the
+        // web session genuinely dead.
+        reloadsSessionOnAuthFailure: true,
+        // The manage link opens Usage & Billing, but the sign-in window must
+        // open the console's own `/auth` page: its guard bounces protected
+        // routes (including `/settings/usage-billing`) to the chat home while
+        // signed out, which is why the first popup appeared to lose the page
+        // it was opening. `/auth` is the route the console itself presents for
+        // logging in, and a completed login redirects back to this origin —
+        // a URL change the sign-in poll can see and commit.
+        managePath: "settings/usage-billing",
+        initialPath: "auth",
+        // One weekly allowance: the console's `remainingPercent` and its reset
+        // moment describe the coding credits, not a balance or a spend.
+        headlineID: "week",
+        weeklyID: "week",
+        parse: { try QwenAIUsage.windows(fromJSON: $0) }
     )
 
     /// MiniMax is signed into from Codenotch's own WKWebView, the same way

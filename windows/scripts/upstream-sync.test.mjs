@@ -32,7 +32,7 @@ async function page(name) {
         contains: x => classes.has(x), toggle: (x, on) => on ? classes.add(x) : classes.delete(x) },
       addEventListener(type, callback) { this.listeners[type] = callback; },
       setAttribute() {}, removeAttribute() {}, getAttribute() { return null; }, hasAttribute() { return false; },
-      appendChild(child) { this.children.push(child); }, remove() {},
+      appendChild(child) { this.children.push(child); }, insertBefore() {}, remove() {},
       querySelectorAll() { return []; }, querySelector(selector) { return get(`${id}:${selector}`); }, closest() { return null; },
       getBoundingClientRect() { return { left: 0, top: 0, right: 70, bottom: 200, width: 70, height: 200 }; }
     };
@@ -49,12 +49,13 @@ async function page(name) {
       get_tray_config: { mode: 'bars', slots: [{ provider: 'claude' }, { provider: 'grok' }] }
     })[command] ?? null;
   };
-  const document = { body: element(), documentElement: element(), getElementById: get,
-    createElement: () => element(), querySelectorAll: () => [], addEventListener() {},
+  const document = { body: element(), documentElement: element(), getElementById: get, querySelector: get,
+    createElement: () => element(), createElementNS: () => element(), querySelectorAll: () => [], addEventListener() {},
     createTreeWalker: () => ({ nextNode: () => false }) };
   const context = vm.createContext({ console, document, navigator: { language: 'zh-CN' },
     NodeFilter: { SHOW_TEXT: 4 }, localStorage: { getItem: () => null, setItem() {} },
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    Event: class { constructor(type) { this.type = type; } },
     ResizeObserver: class { observe() {} disconnect() {} },
     requestAnimationFrame: () => 0, performance: { now: () => 0 },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),
@@ -65,6 +66,7 @@ async function page(name) {
   });
   context.window = context;
   context.addEventListener = () => {};
+  context.dispatchEvent = () => true;
   const html = readFileSync(new URL(`../codenotch/ui/${name}.html`, import.meta.url), 'utf8');
   const code = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(x => x[1]).join('\n');
   vm.runInContext(code, context, { filename: name + '.html' });

@@ -107,6 +107,21 @@ final class WebSessionProvider: NSObject, UsageProvider {
         /// and used on www, so both have to go; DeepSeek has none.
         let associatedHosts: [String]
         let pollsDuringSignIn: Bool
+        /// Whether a refused usage read gets one silent page reload and one
+        /// more attempt before the provider reports `needsAuth`.
+        ///
+        /// Off unless a site asks for it, and on only where a refused read is
+        /// the site retiring its own console session rather than the user
+        /// signing out: the SSO session behind the page still answers, so
+        /// reloading the page mints a fresh cookie with no credentials at all.
+        /// Without it, one 401 flips `hasSignedIn` and the ring goes dark for
+        /// good — every later refresh short-circuits on that flag without
+        /// touching the network, so the only way back is the manual sign-in
+        /// window whose reload did the same thing. A site whose 401 means a
+        /// genuinely dead session (DeepSeek, MiniMax — the endpoints this app
+        /// has been throttled on) stays off: one reload there buys nothing
+        /// and asks a refused endpoint twice.
+        let reloadsSessionOnAuthFailure: Bool
         let managePath: String
         let initialPath: String
         let bootstrapScript: String?
@@ -130,6 +145,7 @@ final class WebSessionProvider: NSObject, UsageProvider {
              logsResponseBody: Bool = true,
              associatedHosts: [String] = [],
              pollsDuringSignIn: Bool = false,
+             reloadsSessionOnAuthFailure: Bool = false,
              managePath: String = "usage",
              initialPath: String = "",
              bootstrapScript: String? = nil,
@@ -151,6 +167,7 @@ final class WebSessionProvider: NSObject, UsageProvider {
             self.logsResponseBody = logsResponseBody
             self.associatedHosts = associatedHosts
             self.pollsDuringSignIn = pollsDuringSignIn
+            self.reloadsSessionOnAuthFailure = reloadsSessionOnAuthFailure
             self.managePath = managePath
             self.initialPath = initialPath
             self.bootstrapScript = bootstrapScript
@@ -195,14 +212,16 @@ final class WebSessionProvider: NSObject, UsageProvider {
     /// sitting unchanged on one page is not asked the same question every tick.
     private var lastProbedURL: URL?
     private var switchGate: WebSessionAuthenticationGate?
+    private let loadPageForTesting: (@MainActor (WKWebView, URLRequest) async throws -> Void)?
 
     var onAuthenticated: (() -> Void)?
 
-    init(site: Site) {
+    init(site: Site, loadPageForTesting: (@MainActor (WKWebView, URLRequest) async throws -> Void)? = nil) {
         self.site = site
         self.id = site.id
         self.displayName = site.displayName
         self.glyph = site.glyph
+        self.loadPageForTesting = loadPageForTesting
         super.init()
     }
 
@@ -242,6 +261,17 @@ final class WebSessionProvider: NSObject, UsageProvider {
     nonisolated static func sessionKey(for site: Site) -> String {
         site.sessionKey ?? (site.id == "minimax" ? "\(site.id).\(site.origin.host ?? "").signedIn" : "\(site.id).signedIn")
     }
+
+    /// Whether a console page is alive in the hidden view. Readable so the
+    /// test can prove a page does not outlive the read it was loaded for —
+    /// the six-day, 540 MB page was never visible from outside.
+    var holdsPageForTesting: Bool { webView != nil }
+    var pageForTesting: WKWebView? { webView }
+    var signInWindowForTesting: NSWindow? { signInWindow }
+    /// Forgets the sheet the way `windowWillClose` does, without its
+    /// close-time probe or its page release — so a test can isolate the
+    /// `keeping` guard from the window guard.
+    func clearSignInWindowForTesting() { signInWindow = nil }
 
     private var hasSignedIn: Bool {
         get { UserDefaults.standard.bool(forKey: signedInKey) }
@@ -304,17 +334,26 @@ final class WebSessionProvider: NSObject, UsageProvider {
             source: #"""
             window.__notchCalls = [];
             (function () {
+                // Capped: a console SPA makes hundreds of calls a day, and an
+                // unbounded array of URL strings is one more thing that grows
+                // for as long as the page lives. Discovery only needs the tail.
+                const record = (url) => {
+                    try {
+                        if (window.__notchCalls.length >= 2000) window.__notchCalls.shift();
+                        window.__notchCalls.push(String(url));
+                    } catch (e) {}
+                };
                 const fetchImpl = window.fetch;
                 window.fetch = function (...args) {
                     try {
                         const url = args[0] && args[0].url ? args[0].url : args[0];
-                        window.__notchCalls.push(String(url));
+                        record(url);
                     } catch (e) {}
                     return fetchImpl.apply(this, args);
                 };
                 const openImpl = XMLHttpRequest.prototype.open;
                 XMLHttpRequest.prototype.open = function (method, url) {
-                    try { window.__notchCalls.push(String(url)); } catch (e) {}
+                    try { record(url); } catch (e) {}
                     return openImpl.apply(this, arguments);
                 };
             })();
@@ -334,20 +373,89 @@ final class WebSessionProvider: NSObject, UsageProvider {
         return webView
     }
 
-    private func ensureLoaded() async throws {
-        let webView = makeWebViewIfNeeded()
+    private func checkFetchContext(for page: WKWebView, revision: UInt) throws {
+        try Task.checkCancellation()
+        guard revision == contextRevision, page === webView else { throw CancellationError() }
+    }
+
+    /// Settles the caller's page on the site's origin. A retired page cannot
+    /// update the loaded state of its replacement.
+    private func ensureLoaded(_ page: WKWebView, revision: UInt) async throws {
+        try checkFetchContext(for: page, revision: revision)
         let origin = site.requestOrigin ?? site.origin
-        if isLoaded, Self.matchesOrigin(webView.url, expected: origin) { return }
-        webView.load(URLRequest(url: site.initialPath.isEmpty ? origin : origin.appendingPathComponent(site.initialPath)))
-        for _ in 0..<40 {
+        if isLoaded, Self.matchesOrigin(page.url, expected: origin) { return }
+        let url = site.initialPath.isEmpty ? origin : origin.appendingPathComponent(site.initialPath)
+        let request = URLRequest(url: url)
+        if let loadPageForTesting {
+            try await loadPageForTesting(page, request)
+        } else {
+            page.load(request)
+            try await waitForPageToSettle(page, origin: origin, revision: revision)
+        }
+        try checkFetchContext(for: page, revision: revision)
+        isLoaded = true
+    }
+
+    private func waitForPageToSettle(_ page: WKWebView, origin: URL, revision: UInt) async throws {
+        // Settled is a state the page has to *stay* in, not a moment it passes
+        // through. These consoles commit their HTML and hand off to SSO a beat
+        // later from script, so the first instant of "same origin, not
+        // loading" is often the gap *before* that hop — and a read fired there
+        // goes out on the cookie the site is in the middle of retiring: the
+        // 401 that took the ring down, and the reload's retry that followed it
+        // straight back into the same gap 345 ms later. Four quiet ticks (a
+        // second) before the page is believed; any navigation in them starts
+        // the count again, so a redirecting page is followed *through* its
+        // redirects — the SSO round trip included — rather than sampled ahead
+        // of them. The budget covers the round trip: eighty ticks, twenty
+        // seconds, well inside the store's own deadline for one pass.
+        var settledTicks = 0
+        for _ in 0..<80 {
             try await Task.sleep(nanoseconds: 250_000_000)
-            if Self.matchesOrigin(webView.url, expected: origin), !webView.isLoading {
-                isLoaded = true
-                return
+            try checkFetchContext(for: page, revision: revision)
+            if Self.matchesOrigin(page.url, expected: origin), !page.isLoading {
+                settledTicks += 1
+                if settledTicks >= 4 { return }
+            } else {
+                settledTicks = 0
             }
         }
-        Log.usage.error("\(self.site.id, privacy: .public) page never reached a same-origin state")
+        Log.usage.error("\(self.id, privacy: .public) page never reached a same-origin state")
         throw UsageProviderError.badResponse(status: 0)
+    }
+
+    /// Lets the page go between reads, keeping only the cookie jar.
+    ///
+    /// A live console is the one thing in this app that grows without bound.
+    /// DeepSeek's platform SPA sat in a hidden view for the life of the process
+    /// — six days is one WebContent process at 540 MB, still running its own
+    /// timers — and on a machine already into the compressor that page cost the
+    /// UI process half a second per frame whenever a poll woke it. Every refresh
+    /// resumed it from process suspension and the stalls followed the resumes
+    /// exactly: 203 "main thread dispatch stuck" in seven minutes, all on that
+    /// page's drawing area, none on the 80 MB one beside it.
+    ///
+    /// The session lives in `WKWebsiteDataStore.default()` and survives the
+    /// view, so the next read loads the console again with the same cookies
+    /// and the same answer. What it does not carry over is the page's own heap,
+    /// its timers, and the `window.__notchCalls` array the discovery script
+    /// grows on every `fetch` the SPA makes. A reload per poll is the price —
+    /// a second or so, against a read that already takes one.
+    ///
+    /// Only while the page is not on screen and nobody is asking it a question:
+    /// a sign-in window showing this view is the person's to close, the sheet's
+    /// close-time probe (below) is mid-read on it, and `recordCalls` reads the
+    /// page it loaded.
+    ///
+    /// A refresh passes its concrete page so that finishing after a region
+    /// change leaves the replacement page alone. Lifecycle callers can omit
+    /// the page to release the current one.
+    func releasePage(keeping page: WKWebView? = nil) {
+        guard signInWindow == nil, signInProbeTask == nil,
+              page == nil || page === webView else { return }
+        webView?.stopLoading()
+        webView = nil
+        isLoaded = false
     }
 
     nonisolated static func responseFailure(status: Int, site: Site) -> UsageProviderError? {
@@ -361,81 +469,142 @@ final class WebSessionProvider: NSObject, UsageProvider {
 
     func fetchSnapshot() async throws -> ProviderSnapshot {
         guard hasSignedIn else { throw UsageProviderError.needsAuth }
+        try Task.checkCancellation()
         let revision = contextRevision
-        try await ensureLoaded()
-        guard revision == contextRevision else { throw CancellationError() }
-        guard let webView else { throw UsageProviderError.needsAuth }
+        let page = makeWebViewIfNeeded()
+        // Loading may suspend before it can return. Cleanup already owns this
+        // page so a region change during loading cannot redirect that cleanup.
+        defer { releasePage(keeping: page) }
 
-        // `callAsyncJavaScript`, not `evaluateJavaScript`. The latter returns
-        // whatever the last expression evaluates to and never awaits it, so an
-        // async body hands back an unresolved Promise — an unsupported type,
-        // which surfaces as an opaque failure instead of the response.
-        let result: Any?
-        do {
-            result = try await webView.callAsyncJavaScript(
-                site.script, arguments: [:], in: nil, contentWorld: .page
-            )
-        } catch {
-            Log.usage.error("\(self.site.id, privacy: .public) fetch script failed: \(error.localizedDescription, privacy: .public)")
-            throw UsageProviderError.badResponse(status: 0)
-        }
+        // One silent reload per read at most, while the session flag stands.
+        var reloadedForSession = false
+        while true {
+            // A sign-out during the reload must prevent another read.
+            guard hasSignedIn else { throw UsageProviderError.needsAuth }
+            try await ensureLoaded(page, revision: revision)
+            try checkFetchContext(for: page, revision: revision)
 
-        guard revision == contextRevision else { throw CancellationError() }
-        guard let text = result as? String,
-              let data = text.data(using: .utf8),
-              let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let status = envelope["status"] as? Int,
-              let body = envelope["body"] as? String
-        else {
-            if site.id == "minimax" {
-                Log.usage.error("minimax response unreadable")
-            } else {
-                Log.usage.error("\(self.site.id, privacy: .public) response unreadable: \(String(describing: result), privacy: .public)")
+            // `callAsyncJavaScript`, not `evaluateJavaScript`. The latter returns
+            // whatever the last expression evaluates to and never awaits it, so an
+            // async body hands back an unresolved Promise — an unsupported type,
+            // which surfaces as an opaque failure instead of the response.
+            let result: Any?
+            do {
+                result = try await page.callAsyncJavaScript(
+                    site.script, arguments: [:], in: nil, contentWorld: .page
+                )
+            } catch {
+                try checkFetchContext(for: page, revision: revision)
+                Log.usage.error("\(self.site.id, privacy: .public) fetch script failed: \(error.localizedDescription, privacy: .public)")
+                throw UsageProviderError.badResponse(status: 0)
             }
-            throw UsageProviderError.badResponse(status: 0)
-        }
 
-        if let failure = Self.responseFailure(status: status, site: site) {
-            if case .needsAuth = failure { hasSignedIn = false }
-            throw failure
-        }
+            try checkFetchContext(for: page, revision: revision)
+            guard let text = result as? String,
+                  let data = text.data(using: .utf8),
+                  let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let status = envelope["status"] as? Int,
+                  let body = envelope["body"] as? String
+            else {
+                if site.id == "minimax" {
+                    Log.usage.error("minimax response unreadable")
+                } else {
+                    Log.usage.error("\(self.site.id, privacy: .public) response unreadable: \(String(describing: result), privacy: .public)")
+                }
+                throw UsageProviderError.badResponse(status: 0)
+            }
 
-        // Recorded verbatim so a parser can be written against the real thing.
-        // Not for sites whose response carries account details beyond the
-        // numbers: DeepSeek's, and QianwenAI's console envelope, whose other
-        // fields are undocumented.
-        if !site.logsResponseBody || ["deepseek", "qianwenai", "minimax"].contains(site.id) {
-            Log.usage.notice("\(self.site.id, privacy: .public) usage response received")
-        } else {
-            Log.usage.notice("\(self.site.id, privacy: .public) usage -> \(body.prefix(1200), privacy: .public)")
-        }
-        if let probes = envelope["probes"] as? String {
-            Log.usage.notice("\(self.site.id, privacy: .public) probes -> \(probes.prefix(2600), privacy: .public)")
-        }
+            if let failure = Self.responseFailure(status: status, site: site) {
+                if case .needsAuth = failure {
+                    // The status, logged before anything gives up on it: a 401
+                    // (the site retired this session) and a 403 (the door shut
+                    // on this client outright) used to arrive as the same
+                    // undifferentiated "needsAuth", with nothing in the log to
+                    // tell them apart.
+                    Log.usage.notice("\(self.site.id, privacy: .public) read refused: HTTP \(status, privacy: .public)")
+                    if !reloadedForSession, try await reloadToReestablishSession(page, revision: revision) {
+                        reloadedForSession = true
+                        continue
+                    }
+                    try checkFetchContext(for: page, revision: revision)
+                    hasSignedIn = false
+                }
+                throw failure
+            }
 
-        let windows: [LimitWindow]
-        let usageDetail: ProviderUsageDetail?
+            // Recorded verbatim so a parser can be written against the real thing.
+            // Not for sites whose response carries account details beyond the
+            // numbers: DeepSeek's, and QianwenAI's console envelope, whose other
+            // fields are undocumented.
+            if !site.logsResponseBody || ["deepseek", "qianwenai", "qwenai", "mimo", "minimax"].contains(site.id) {
+                Log.usage.notice("\(self.site.id, privacy: .public) usage response received")
+            } else {
+                Log.usage.notice("\(self.site.id, privacy: .public) usage -> \(body.prefix(1200), privacy: .public)")
+            }
+            if let probes = envelope["probes"] as? String {
+                Log.usage.notice("\(self.site.id, privacy: .public) probes -> \(probes.prefix(2600), privacy: .public)")
+            }
+
+            let windows: [LimitWindow]
+            let usageDetail: ProviderUsageDetail?
+            do {
+                windows = try site.parse(body)
+                usageDetail = try site.detailParse?(body)
+            } catch UsageProviderError.needsAuth {
+                // HTTP 200 with a 1004 body that the page script missed: still a
+                // dead session, not a signed-in parse error.
+                if !reloadedForSession, try await reloadToReestablishSession(page, revision: revision) {
+                    reloadedForSession = true
+                    continue
+                }
+                try checkFetchContext(for: page, revision: revision)
+                hasSignedIn = false
+                throw UsageProviderError.needsAuth
+            }
+
+            return ProviderSnapshot(
+                id: id,
+                displayName: displayName,
+                glyph: glyph,
+                fidelity: site.fidelity,
+                status: .ok,
+                windows: windows,
+                headlineID: site.headlineID,
+                weeklyID: site.weeklyID,
+                usageDetail: usageDetail
+            )
+        }
+    }
+
+    /// Reloads the page once and reports whether the caller may read again.
+    ///
+    /// MiMo's console is the case this exists for: the site retires the
+    /// cookie the usage fetch is authorized by while the SSO session behind
+    /// the page still answers, so a refused read there does not mean the user
+    /// signed out. Loading the console again bounces through SSO and mints a
+    /// fresh cookie with no credentials at all — which is exactly why the
+    /// sign-in window opens "already logged in" the moment after the ring went
+    /// dark, and why closing it brought the percentage back. This is that
+    /// reload, done by the provider instead of by the user's hand.
+    ///
+    /// If the reload never settles, or the reloaded page is refused too, the
+    /// session really is gone and this returns false so the read ends in
+    /// `needsAuth` precisely as it did before — and for a site with the flag
+    /// off this function does nothing at all. One reload, one retry, then the
+    /// silence a dead session has always had: an endpoint that has throttled
+    /// this app is never asked twice on the way out.
+    private func reloadToReestablishSession(_ page: WKWebView, revision: UInt) async throws -> Bool {
+        try checkFetchContext(for: page, revision: revision)
+        guard site.reloadsSessionOnAuthFailure else { return false }
+        isLoaded = false
         do {
-            windows = try site.parse(body)
-            usageDetail = try site.detailParse?(body)
-        } catch UsageProviderError.needsAuth {
-            // HTTP 200 with a 1004 body that the page script missed: still a
-            // dead session, not a signed-in parse error.
-            hasSignedIn = false
-            throw UsageProviderError.needsAuth
+            try await ensureLoaded(page, revision: revision)
+            return true
+        } catch {
+            try checkFetchContext(for: page, revision: revision)
+            Log.usage.error("\(self.site.id, privacy: .public) session re-load never settled")
+            return false
         }
-
-        return ProviderSnapshot(
-            id: id,
-            displayName: displayName,
-            glyph: glyph,
-            fidelity: site.fidelity,
-            status: .ok,
-            windows: windows,
-            headlineID: site.headlineID,
-            weeklyID: site.weeklyID,
-            usageDetail: usageDetail
-        )
     }
 
     /// Loads a page and reports the API calls it made. A discovery tool, not
@@ -479,7 +648,15 @@ final class WebSessionProvider: NSObject, UsageProvider {
         switchGate = nil
         lastAuthFingerprint = nil
         hasSignedIn = false
-        isLoaded = false
+        // Before the cookies go: a page still holding the old session must not
+        // answer the next read, and `releasePage` leaves a page alone while a
+        // sign-in window shows it — so the window goes first. Signing out from
+        // Settings while the sign-in sheet is open on the same account is
+        // already a contradiction; the sheet closing is what resolves it.
+        signInWindow?.delegate = nil
+        signInWindow?.close()
+        signInWindow = nil
+        releasePage()
 
         let hosts = Self.websiteDataHosts(for: site)
         guard !hosts.isEmpty else { return }
@@ -492,11 +669,6 @@ final class WebSessionProvider: NSObject, UsageProvider {
             }
         }
         await store.removeData(ofTypes: types, for: records)
-
-        // Drop the WebView too: it holds the loaded page in memory, and a
-        // cleared cookie jar behind a still-authenticated page would keep
-        // answering until something happened to reload it.
-        webView = nil
     }
 
     func presentSignIn() {
@@ -516,6 +688,7 @@ final class WebSessionProvider: NSObject, UsageProvider {
             baselineFingerprint: lastAuthFingerprint,
             requiresNewFingerprint: switching
         )
+        startSignInProbePoll()
         let webView = makeWebViewIfNeeded()
         if let signInWindow {
             signInWindow.makeKeyAndOrderFront(nil)
@@ -555,9 +728,26 @@ final class WebSessionProvider: NSObject, UsageProvider {
             return
         }
         isLoaded = false
-        // Authentication is confirmed once, after the user closes the window.
+        // Unless the site polls, authentication is confirmed once, after the
+        // user closes the window.
         // Keeping the page open avoids false positives while the site is still
         // loading or restoring its existing session.
+    }
+
+    /// 只有声明了 `pollsDuringSignIn` 的站点（Qianwen、Qwen.ai）在登录窗口打开期间探测；
+    /// DeepSeek、MiniMax、Qoder 仍只在关闭窗口时确认一次。
+    private func startSignInProbePoll() {
+        signInProbeTask?.cancel()
+        signInProbeTask = nil
+        lastProbedURL = nil
+        guard site.pollsDuringSignIn, site.authProbeScript != nil else { return }
+        signInProbeTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, let self else { return }
+                if await self.probeSignInPage() { return }
+            }
+        }
     }
 
     /// One probe of the page the sheet is showing. Returns true once the gate
@@ -652,14 +842,31 @@ extension WebSessionProvider: NSWindowDelegate {
         // Closing before login is a cancellation. If the page is already
         // authenticated, however, the user may simply have closed it after
         // finishing the login before the polling task noticed. Confirm that
-        // final state and publish it so Settings does not need a relaunch.
+        // final state and publish it so Settings does not need to relaunch.
         guard let pendingGate,
               let probe = site.authProbeScript,
-              let pendingWebView else { return }
+              let pendingWebView
+        else {
+            // Nothing left to ask of the page — closed without a sign-in to
+            // confirm, or a site that cannot confirm one. The sheet was the
+            // only thing keeping it; let it go rather than leave a half-filled
+            // login form alive until the next poll.
+            releasePage()
+            return
+        }
         let expectedOrigin = site.origin
+        // Holds the page for exactly as long as it is asking it a question,
+        // then lets it go on every outcome — a committed sign-in, a refusal,
+        // a page still loading, a cancellation — so a refresh racing this
+        // probe cannot take the page from under it, and the probe cannot
+        // leave it alive for the next poll either.
         signInProbeTask = Task { [weak self, weak pendingWebView] in
             guard let self, let pendingWebView else { return }
-            guard !pendingWebView.isLoading,
+            defer {
+                self.signInProbeTask = nil
+                self.releasePage(keeping: pendingWebView)
+            }
+            guard !Task.isCancelled, !pendingWebView.isLoading,
                   Self.matchesOrigin(pendingWebView.url, expected: expectedOrigin)
             else { return }
             let fingerprint: String?
@@ -672,12 +879,12 @@ extension WebSessionProvider: NSWindowDelegate {
             }
             guard !Task.isCancelled, self.site.origin == expectedOrigin else { return }
             if self.site.requestOrigin != nil {
-                do { try await self.ensureLoaded() } catch { return }
+                do { try await self.ensureLoaded(pendingWebView, revision: self.contextRevision) } catch { return }
             }
             guard !Task.isCancelled,
                   self.site.origin == expectedOrigin,
-                  let probeWebView = self.webView,
-                  let result = try? await probeWebView.callAsyncJavaScript(
+                  self.webView === pendingWebView,
+                  let result = try? await pendingWebView.callAsyncJavaScript(
                       probe, arguments: [:], in: nil, contentWorld: .page
                   ),
                   !Task.isCancelled,
@@ -687,7 +894,8 @@ extension WebSessionProvider: NSWindowDelegate {
                       authenticated: state.authenticated,
                       fingerprint: fingerprint ?? state.fingerprint)
             else { return }
-            guard self.site.origin == expectedOrigin, self.webView === pendingWebView else { return }
+            guard !Task.isCancelled, self.site.origin == expectedOrigin,
+                  self.webView === pendingWebView else { return }
             self.lastAuthFingerprint = fingerprint ?? state.fingerprint
             self.authenticationDidComplete()
         }

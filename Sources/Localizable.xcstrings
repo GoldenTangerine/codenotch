@@ -86654,6 +86654,2273 @@
           }
         }
       }
+    },
+    "There is nothing to sign in to: the count is added up from what Gemini CLI, OpenCode, Hermes and Antigravity CLI recorded about their own calls. Your API key is never read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il n'y a rien à quoi se connecter : le total est additionné à partir de ce que Gemini CLI, OpenCode, Hermes et Antigravity CLI ont enregistré sur leurs propres appels. Votre clé API n'est jamais lue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインインする先はありません。この件数は、Gemini CLI、OpenCode、Hermes、Antigravity CLI が自分の呼び出しについて記録した内容を合算したものです。API キーが読み取られることはありません。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não há onde entrar: a contagem é somada a partir do que a CLI do Gemini, o OpenCode, o Hermes e o Antigravity CLI registraram sobre as próprias chamadas. Sua chave de API nunca é lida."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有需要登录的地方：次数是从 Gemini CLI、OpenCode、Hermes 和 Antigravity CLI 自己记录的调用加总的。不会读取你的 API 密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有需要登入的地方：次數是從 Gemini CLI、OpenCode、Hermes 和 Antigravity CLI 自己記錄的呼叫加總的。不會讀取你的 API 金鑰。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход не требуется: показатель складывается из данных о собственных вызовах Gemini CLI, OpenCode, Hermes и Antigravity CLI. Ваш API-ключ никогда не читается."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt nichts, wo man sich anmelden müsste: Die Zahl wird aus dem zusammengerechnet, was Gemini CLI, OpenCode, Hermes und Antigravity CLI über ihre eigenen Aufrufe aufgezeichnet haben. Dein API-Schlüssel wird nie gelesen."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входити нікуди: лічильник складається з того, що Gemini CLI, OpenCode, Hermes і Antigravity CLI записали про власні виклики. Ваш API-ключ ніколи не читається."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별도로 로그인할 필요가 없어요. Gemini CLI, OpenCode, Hermes, Antigravity CLI가 자체 호출에 대해 기록한 횟수를 합산해요. API 키는 읽지 않아요."
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiriladigan joy yoʻq: hisob Gemini CLI, OpenCode, Hermes va Antigravity CLI oʻz chaqiruvlari haqida qayd etgan maʼlumotlardan yigʻiladi. API kalitingiz hech qachon oʻqilmaydi."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak ada yang perlu dimasuki: hitungan diakumulasikan dari riwayat panggilan Gemini CLI, OpenCode, Hermes, dan Antigravity CLI. Kunci API Anda tidak pernah dibaca."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giriş yapılacak bir şey yok: sayı, Gemini CLI, OpenCode, Hermes ve Antigravity CLI araçlarının kendi çağrıları hakkında kaydettiklerinden toplanır. API anahtarınız asla okunmaz."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay nada en lo que iniciar sesión: el recuento se suma a partir de lo que Gemini CLI, OpenCode, Hermes y Antigravity CLI registraron sobre sus propias llamadas. Tu clave de API nunca se lee."
+          }
+        }
+      }
+    },
+    "No Gemini CLI, OpenCode, Hermes or Antigravity CLI sessions found": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune session Gemini CLI, OpenCode, Hermes ou Antigravity CLI trouvée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini CLI、OpenCode、Hermes、Antigravity CLI のセッションが見つかりません"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma sessão da CLI do Gemini, do OpenCode, do Hermes ou do Antigravity CLI encontrada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到 Gemini CLI、OpenCode、Hermes 或 Antigravity CLI 会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有找到 Gemini CLI、OpenCode、Hermes 或 Antigravity CLI 工作階段"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеансы Gemini CLI, OpenCode, Hermes или Antigravity CLI не найдены"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Gemini-CLI-, OpenCode-, Hermes- oder Antigravity-CLI-Sitzungen gefunden"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сесій Gemini CLI, OpenCode, Hermes чи Antigravity CLI не знайдено"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini CLI, OpenCode, Hermes 또는 Antigravity CLI 세션을 찾을 수 없어요"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini CLI, OpenCode, Hermes yoki Antigravity CLI sessiyalari topilmadi"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak ditemukan sesi Gemini CLI, OpenCode, Hermes, atau Antigravity CLI"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini CLI, OpenCode, Hermes veya Antigravity CLI oturumu bulunamadı"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron sesiones de Gemini CLI, OpenCode, Hermes ni Antigravity CLI"
+          }
+        }
+      }
+    },
+    "Monthly limit reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite mensual alcanzado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "月間の上限に達しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "월간 한도 도달"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Місячний ліміт вичерпано"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达每月额度"
+          }
+        }
+      }
+    },
+    "Sign in to kiro-cli in ~/.kiro-%@ to read your usage": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión en kiro-cli en ~/.kiro-%@ para leer tu uso"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entre no kiro-cli em ~/.kiro-%@ para ler seu uso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 ~/.kiro-%@ 中登录 kiro-cli 以读取用量"
+          }
+        }
+      }
+    },
+    "Codenotch reads usage from tools already signed in on this Mac — it never asks for your password. Install and sign in to any of Claude Code (the terminal tool, not the Claude app), Cursor (the editor or cursor-agent), Codex, Antigravity, GLM, Grok, OpenCode, Command Code, GitHub Copilot, Kimi Code, Kiro, Amp, Apify, the Kilo CLI, Muse, Higgsfield, Krea or a Gemini API key (via Gemini CLI, OpenCode, Hermes or Antigravity CLI), and its ring appears in the notch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codenotch 读取这台 Mac 上已登录工具的用量 — 从不询问你的密码。安装并登录以下任一工具：Claude Code（终端工具，不是 Claude 应用）、Cursor（编辑器或 cursor-agent）、Codex、Antigravity、GLM、Grok、OpenCode、Command Code、GitHub Copilot、Kimi Code、Kiro、Amp、Apify、Kilo CLI、Muse、Higgsfield、Krea，或 Gemini API 密钥（通过 Gemini CLI、OpenCode、Hermes 或 Antigravity CLI），它的圆环就会出现在刘海里。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codenotch는 이 Mac에서 이미 로그인된 도구의 사용량을 읽으며 비밀번호를 요구하지 않아요. Claude Code(Claude 앱이 아닌 터미널 도구), Cursor(편집기 또는 cursor-agent), Codex, Antigravity, GLM, Grok, OpenCode, Command Code, GitHub Copilot, Kimi Code, Kiro, Amp, Apify, Kilo CLI, Muse, Higgsfield, Krea 중 하나를 설치해 로그인하거나 Gemini API 키(Gemini CLI, OpenCode, Hermes, Antigravity CLI 경유)를 사용하세요. 그러면 노치에 링이 나타나요."
+          }
+        }
+      }
+    },
+    "Ring shows the fullest limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anel mostra o limite mais cheio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El anillo muestra el límite más lleno"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кільце показує найповніший ліміт"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆环显示用量最高的额度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圓環顯示用量最高的額度"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リングに最も使用率の高い上限を表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링에 가장 많이 찬 한도 표시"
+          }
+        }
+      }
+    },
+    "The main ring shows whichever of a provider's session, weekly and monthly limits is fullest, so a spent week or month reads 100% while the five-hour window is empty. The window it replaces stays on the card. Alerts and the menu bar are unchanged, and Claude's daily pace ring still leads where it is on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O anel principal mostra o limite mais cheio entre a sessão, a semana e o mês de cada provedor, então uma semana ou um mês esgotado aparece como 100% mesmo com a janela de cinco horas vazia. A janela substituída continua no cartão. Alertas e barra de menus não mudam, e o anel de ritmo diário do Claude ainda tem prioridade quando está ligado."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El anillo principal muestra el límite más lleno entre la sesión, la semana y el mes de cada proveedor, así una semana o un mes agotado marca 100 % aunque la ventana de cinco horas esté vacía. La ventana reemplazada sigue en la tarjeta. Las alertas y la barra de menús no cambian, y el anillo de ritmo diario de Claude sigue mandando cuando está activo."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Головне кільце показує найповніший ліміт провайдера серед сесії, тижня та місяця, тож вичерпаний тиждень або місяць показує 100 %, навіть коли п’ятигодинне вікно порожнє. Замінене вікно залишається на картці. Сповіщення та рядок меню не змінюються, а кільце денного темпу Claude, коли воно ввімкнене, і далі має пріоритет."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主圆环显示各服务商会话、每周和每月额度中用量最高的一个，因此即使 5 小时窗口为空，已用尽的周额度或月额度也会显示 100%。被替换的窗口仍保留在卡片上。提醒和菜单栏不变；开启 Claude 每日节奏圆环时，它仍优先。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主圓環顯示各服務商工作階段、每週和每月額度中用量最高的一個，因此即使 5 小時視窗為空，已用盡的週額度或月額度也會顯示 100%。被取代的視窗仍保留在卡片上。提醒和選單列不變；開啟 Claude 每日節奏圓環時，它仍優先。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メインリングには各プロバイダーのセッション・週・月のうち最も使用率の高い上限を表示します。5時間枠が空でも、使い切った週や月は100%と表示されます。置き換えられた枠はカードに残ります。通知とメニューバーは変わらず、Claudeの日次ペースリングはオンのとき引き続き優先されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 링에 각 제공업체의 세션·주간·월간 한도 중 가장 많이 찬 것을 표시합니다. 5시간 창이 비어 있어도 소진된 주간 또는 월간 한도는 100%로 표시됩니다. 대체된 창은 카드에 그대로 남습니다. 알림과 메뉴 막대는 그대로이며, Claude 일일 페이스 링은 켜져 있으면 계속 우선합니다."
+          }
+        }
+      }
+    },
+    "Add": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加"
+          }
+        }
+      }
+    },
+    "Add block": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar bloco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加时段"
+          }
+        }
+      }
+    },
+    "All projects": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os projetos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部项目"
+          }
+        }
+      }
+    },
+    "Allow access to Reminders in System Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permita o acesso aos Lembretes nos Ajustes do Sistema."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“系统设置”中允许访问提醒事项。"
+          }
+        }
+      }
+    },
+    "Blocks": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时段"
+          }
+        }
+      }
+    },
+    "Delete block": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir bloco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除时段"
+          }
+        }
+      }
+    },
+    "Focus": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专注"
+          }
+        }
+      }
+    },
+    "Focus block": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloco de foco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专注时段"
+          }
+        }
+      }
+    },
+    "Focus block done": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloco de foco concluído"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专注时段已完成"
+          }
+        }
+      }
+    },
+    "Focus per day; hover a bar for its total": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foco por dia; passe o cursor numa barra para ver o total"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日专注时长；悬停柱形查看合计"
+          }
+        }
+      }
+    },
+    "Focus time": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo de foco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专注时长"
+          }
+        }
+      }
+    },
+    "Focus without a task…": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foco sem tarefa…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不关联任务直接专注…"
+          }
+        }
+      }
+    },
+    "Focus…": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foco…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专注…"
+          }
+        }
+      }
+    },
+    "From Todoist → Settings → Integrations → Developer. Kept in your login keychain; the list refreshes as soon as it is pasted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em Todoist → Ajustes → Integrações → Desenvolvedor. Fica nas suas chaves de login; a lista atualiza assim que colar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Todoist → 设置 → 集成 → 开发者中获取。令牌保存在登录钥匙串中，粘贴后列表会立即刷新。"
+          }
+        }
+      }
+    },
+    "Get one": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取令牌"
+          }
+        }
+      }
+    },
+    "In focus": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em foco"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专注中"
+          }
+        }
+      }
+    },
+    "Install Things 3 and open it once.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instale o Things 3 e abra uma vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请安装 Things 3 并打开一次。"
+          }
+        }
+      }
+    },
+    "New task in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova tarefa em %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 中新建任务"
+          }
+        }
+      }
+    },
+    "No focus blocks in this range": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum bloco de foco neste período"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此范围内没有专注时段"
+          }
+        }
+      }
+    },
+    "No project": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem projeto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无项目"
+          }
+        }
+      }
+    },
+    "Nothing here. Enjoy it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada por aqui. Aproveite."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无任务，好好享受吧。"
+          }
+        }
+      }
+    },
+    "Paste your token": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cole seu token"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴你的令牌"
+          }
+        }
+      }
+    },
+    "Per active day": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por dia ativo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活跃日平均"
+          }
+        }
+      }
+    },
+    "Reading %@…": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lendo %@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取 %@…"
+          }
+        }
+      }
+    },
+    "Reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lembretes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒事项"
+          }
+        }
+      }
+    },
+    "Same task? Pause or stop it from the card.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesma tarefa? Pause ou pare pelo card."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还是同一个任务？可在卡片中暂停或停止。"
+          }
+        }
+      }
+    },
+    "Source": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源"
+          }
+        }
+      }
+    },
+    "Still in focus after %lld h": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda em foco após %lld h"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连续专注 %lld 小时"
+          }
+        }
+      }
+    },
+    "Switch the Tasks ring on in Accounts. Things 3 needs the Automation permission; Reminders asks for access to your reminders; Todoist needs an API token.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ative o anel Tarefas em Contas. O Things 3 precisa da permissão de Automação; os Lembretes pedem acesso aos seus lembretes; o Todoist precisa de um token da API."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“账户”中开启任务圆环。Things 3 需要自动化权限；提醒事项需要访问授权；Todoist 需要 API 令牌。"
+          }
+        }
+      }
+    },
+    "Tasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarefas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务"
+          }
+        }
+      }
+    },
+    "Things 3 (not installed)": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Things 3 (não instalado)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Things 3（未安装）"
+          }
+        }
+      }
+    },
+    "Third tab": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terceira aba"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第三个标签页"
+          }
+        }
+      }
+    },
+    "Time's up.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo esgotado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间到。"
+          }
+        }
+      }
+    },
+    "Times are editable: click a value, change it and press Return. The running block is shown live and cannot be edited until it stops.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os horários são editáveis: clique num valor, altere e pressione Return. O bloco em andamento aparece ao vivo e só pode ser editado depois de parar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间可以编辑：点按数值，修改后按回车。正在进行的时段会实时显示，停止后才能编辑。"
+          }
+        }
+      }
+    },
+    "Todoist (needs a token)": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoist (precisa de token)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoist（需要令牌）"
+          }
+        }
+      }
+    },
+    "Todoist API token": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token da API do Todoist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoist API 令牌"
+          }
+        }
+      }
+    },
+    "Tomorrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amanhã"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天"
+          }
+        }
+      }
+    },
+    "What did you focus on?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em que você focou?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你专注做了什么？"
+          }
+        }
+      }
+    },
+    "%lld done": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld concluídas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %lld 项"
+          }
+        }
+      }
+    },
+    "due %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vence %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截止 %@"
+          }
+        }
+      }
+    },
+    "target %lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "meta %lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标 %lld 分钟"
+          }
+        }
+      }
+    },
+    "Focus time by day, week or month, per project, with the blocks editable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo de foco por dia, semana ou mês, por projeto, com os blocos editáveis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按日、周或月查看各项目的专注时长，并可编辑时段。"
+          }
+        }
+      }
+    },
+    "Notify when a focus block ends": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avisar quando um bloco de foco terminar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专注时段结束时通知"
+          }
+        }
+      }
+    },
+    "Open Focus…": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Foco…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开专注…"
+          }
+        }
+      }
+    },
+    "Paste your Todoist API token in Settings › Tasks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cole seu token da API do Todoist em Ajustes › Tarefas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“设置 › 任务”中粘贴 Todoist API 令牌。"
+          }
+        }
+      }
+    },
+    "The day's tasks on a ring, and a focus timer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As tarefas do dia num anel, e um timer de foco."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用圆环显示当天任务，并提供专注计时器。"
+          }
+        }
+      }
+    },
+    "This cycle": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本周期"
+          }
+        }
+      }
+    },
+    "Couldn't answer. Pick it in its terminal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法作答，请在对应终端中选择"
+          }
+        }
+      }
+    },
+    "Other": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
+          }
+        }
+      }
+    },
+    "Copied. Click the terminal, then ⌘V": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制。点按终端后按 ⌘V"
+          }
+        }
+      }
+    },
+    "Set up. Reload %@ once, then send again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置完成。请重新载入一次 %@，然后再次发送"
+          }
+        }
+      }
+    },
+    "Couldn't reach %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 %@"
+          }
+        }
+      }
+    },
+    "Stopping…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在停止…"
+          }
+        }
+      }
+    },
+    "Stopped %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止 %@"
+          }
+        }
+      }
+    },
+    "Reload %@ once to stop from here. Press Esc in its terminal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新载入一次 %@ 后才能在此停止。请先在其终端中按 Esc"
+          }
+        }
+      }
+    },
+    "Couldn't stop %@. Press Esc in its terminal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法停止 %@，请在其终端中按 Esc"
+          }
+        }
+      }
+    },
+    "Stop (Esc)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止（Esc）"
+          }
+        }
+      }
+    },
+    "Hide the conversation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏对话"
+          }
+        }
+      }
+    },
+    "Show the conversation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示对话"
+          }
+        }
+      }
+    },
+    "%@. Click for the next session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@。点按切换到下一个会话"
+          }
+        }
+      }
+    },
+    "All sessions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部会话"
+          }
+        }
+      }
+    },
+    "No Claude session in a terminal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端中没有 Claude 会话"
+          }
+        }
+      }
+    },
+    "Sending…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送…"
+          }
+        }
+      }
+    },
+    "Clauding…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处理中…"
+          }
+        }
+      }
+    },
+    "Waiting for you": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待你的操作"
+          }
+        }
+      }
+    },
+    "Ready": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "就绪"
+          }
+        }
+      }
+    },
+    "Start claude in a terminal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在终端中启动 claude"
+          }
+        }
+      }
+    },
+    "Chat here…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此输入消息…"
+          }
+        }
+      }
+    },
+    "Nothing said yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有对话内容。"
+          }
+        }
+      }
+    },
+    "Opens in its terminal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在其终端中打开"
+          }
+        }
+      }
+    },
+    "Dark": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深色"
+          }
+        }
+      }
+    },
+    "Match the Dock": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随程序坞"
+          }
+        }
+      }
+    },
+    "Flat Black": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯黑"
+          }
+        }
+      }
+    },
+    "Flat White": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯白"
+          }
+        }
+      }
+    },
+    "Terminal %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端 %@"
+          }
+        }
+      }
+    },
+    "Terminal %@ — %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端 %@ — %@"
+          }
+        }
+      }
+    },
+    "Sign in to Qwen.ai to read your subscription usage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 Qwen.ai 以读取订阅用量"
+          }
+        }
+      }
+    },
+    "Paste a Mistral API key in Settings, export MISTRAL_API_KEY, or configure ~/.vibe/.env": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在设置中粘贴 Mistral API 密钥、导出 MISTRAL_API_KEY，或配置 ~/.vibe/.env"
+          }
+        }
+      }
+    },
+    "Available tokens (estimate)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用 Token（估算）"
+          }
+        }
+      }
+    },
+    "Run `droid` in Terminal and sign in — the notch reads that login.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在终端中运行 `droid` 并登录，刘海会读取该登录信息。"
+          }
+        }
+      }
+    },
+    "Couldn't reach Factory. Check your connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 Factory，请检查网络。"
+          }
+        }
+      }
+    },
+    "This Factory login cannot read usage limits": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Factory 登录无法读取用量限额"
+          }
+        }
+      }
+    },
+    "Standard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准"
+          }
+        }
+      }
+    },
+    "Droid Core": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Droid Core"
+          }
+        }
+      }
+    },
+    "5-hour usage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 小时用量"
+          }
+        }
+      }
+    },
+    "No active Factory subscription": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有有效的 Factory 订阅"
+          }
+        }
+      }
+    },
+    "Standard usage limit reached": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准用量已达上限"
+          }
+        }
+      }
+    },
+    "Tokens this month": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本月 Token"
+          }
+        }
+      }
+    },
+    "MiMo refused the request.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MiMo 拒绝了请求。"
+          }
+        }
+      }
+    },
+    "Token Plan": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token 套餐"
+          }
+        }
+      }
+    },
+    "MiMo reported no Token Plan usage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MiMo 未返回 Token 套餐用量"
+          }
+        }
+      }
+    },
+    "Bonus credits": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "赠送额度"
+          }
+        }
+      }
+    },
+    "Export MISTRAL_API_KEY, configure Mistral Vibe (~/.vibe/.env), or paste a Mistral API key below.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请导出 MISTRAL_API_KEY、配置 Mistral Vibe（~/.vibe/.env），或在下方粘贴 Mistral API 密钥。"
+          }
+        }
+      }
+    },
+    "Mistral reported no active budget on this account.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mistral 未返回此账户的有效预算。"
+          }
+        }
+      }
+    },
+    "Couldn't reach Mistral. Check your connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 Mistral，请检查网络。"
+          }
+        }
+      }
+    },
+    "Qwen.ai reported no subscription usage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen.ai 未返回订阅用量"
+          }
+        }
+      }
+    },
+    "Qwen.ai refused the request.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen.ai 拒绝了请求。"
+          }
+        }
+      }
+    },
+    "Paste a Venice API key in Settings, or export VENICE_API_KEY": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在设置中粘贴 Venice API 密钥，或导出 VENICE_API_KEY"
+          }
+        }
+      }
+    },
+    "Couldn't reach Venice. Check your connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 Venice，请检查网络。"
+          }
+        }
+      }
+    },
+    "Account balance (USD)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户余额（USD）"
+          }
+        }
+      }
+    },
+    "Account balance (DIEM)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户余额（DIEM）"
+          }
+        }
+      }
+    },
+    "Account balance (credits)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户余额（额度）"
+          }
+        }
+      }
+    },
+    "%@ bundled credits": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 套餐内额度"
+          }
+        }
+      }
+    },
+    "Remaining balance": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余余额"
+          }
+        }
+      }
+    },
+    "Lifetime spend": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "累计支出"
+          }
+        }
+      }
+    },
+    "Shows usable credit left directly (for example, ¥100) without basing the indicator on historical spending.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直接显示可用余额（例如 ¥100），指示器不依据历史支出计算。"
+          }
+        }
+      }
+    },
+    "Shows spent share of total funded credits across the account's lifetime.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示账户累计充值中已花费的比例。"
+          }
+        }
+      }
+    },
+    "Indicator display": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示器显示"
+          }
+        }
+      }
+    },
+    "Indicator reads": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示器读取"
+          }
+        }
+      }
+    },
+    "Small (85%)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小（85%）"
+          }
+        }
+      }
+    },
+    "Standard (100%)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准（100%）"
+          }
+        }
+      }
+    },
+    "Medium (115%)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中（115%）"
+          }
+        }
+      }
+    },
+    "Large (130%)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大（130%）"
+          }
+        }
+      }
+    },
+    "Extra Large (150%)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "特大（150%）"
+          }
+        }
+      }
+    },
+    "Compact font size for tight layouts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适合紧凑布局的小字号。"
+          }
+        }
+      }
+    },
+    "Default design proportions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认设计比例。"
+          }
+        }
+      }
+    },
+    "Slightly larger type for improved legibility.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字号略大，更易辨认。"
+          }
+        }
+      }
+    },
+    "Easier to read on high-resolution and high-DPI displays.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在高分辨率、高 DPI 显示器上更易阅读。"
+          }
+        }
+      }
+    },
+    "Maximum legibility for small screens or distant viewing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在小屏幕或较远距离下最易辨认。"
+          }
+        }
+      }
+    },
+    "Display options and peak/off-peak pricing for your DeepSeek spend.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DeepSeek 支出的显示方式与峰谷定价。"
+          }
+        }
+      }
+    },
+    "A pill beside the Dock that talks to your Claude Code sessions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序坞旁的胶囊，可与 Claude Code 会话对话。"
+          }
+        }
+      }
+    },
+    "Show Codedock beside the Dock": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在程序坞旁显示 Codedock"
+          }
+        }
+      }
+    },
+    "A pill next to the Dock with the ring of the Claude session you are talking to, what it is doing, and a line to send it a message. Click its repository to step to the next session; the arrow lists them all.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序坞旁的胶囊会显示当前 Claude 会话的圆环、正在进行的操作，以及发送消息的输入栏。点按仓库名切换到下一个会话，点按箭头列出全部会话。"
+          }
+        }
+      }
+    },
+    "Colour": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "颜色"
+          }
+        }
+      }
+    },
+    "Look": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观"
+          }
+        }
+      }
+    },
+    "Match the Dock uses the Dock's own frosted glass. Flat White and Flat Black are solid, with text to match.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“跟随程序坞”使用程序坞的磨砂玻璃效果；“纯白”和“纯黑”为不透明底色，文字颜色随之调整。"
+          }
+        }
+      }
+    },
+    "Position": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置"
+          }
+        }
+      }
+    },
+    "Beside the Dock": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序坞旁"
+          }
+        }
+      }
+    },
+    "It moves to the other side when there is no room.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空间不足时会移到另一侧。"
+          }
+        }
+      }
+    },
+    "What it needs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所需权限"
+          }
+        }
+      }
+    },
+    "Accessibility": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助功能"
+          }
+        }
+      }
+    },
+    "Allowed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已允许"
+          }
+        }
+      }
+    },
+    "Allow…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许…"
+          }
+        }
+      }
+    },
+    "To sit level with the Dock's icons, and to type into terminals other than Terminal and iTerm2.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于与程序坞图标对齐，以及在“终端”和 iTerm2 以外的终端中输入。"
+          }
+        }
+      }
+    },
+    "Sessions in VS Code, Cursor or Windsurf are reached through a small extension Codenotch installs there the first time you send to one. Reload the editor's window once after that.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VS Code、Cursor 或 Windsurf 中的会话通过一个小扩展连接，Codenotch 会在你首次发送消息时安装它。安装后请重新载入一次编辑器窗口。"
+          }
+        }
+      }
+    },
+    "The main ring shows whichever of a provider's session, weekly and monthly limits is fullest, so a spent week or month reads 100% while the five-hour window is empty. Applies to accounts on this Mac only. Alerts and the menu bar are unchanged, and Claude's daily pace ring still leads where it is on.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主圆环显示会话、每周和每月限额中用量最高的一项，因此即使 5 小时窗口尚未使用，周或月额度用尽时也会显示 100%。仅对本机账户生效；提醒和菜单栏不变，开启 Claude 每日配速圆环时仍以它为主。"
+          }
+        }
+      }
+    },
+    "Keep open while a session is active": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话活跃时保持展开"
+          }
+        }
+      }
+    },
+    "The notch stays open while any session is working or waiting on you, and goes back to opening on hover once none is.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只要有会话正在工作或等待你操作，刘海就保持展开；全部结束后恢复为悬停展开。"
+          }
+        }
+      }
+    },
+    "Font size": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字号"
+          }
+        }
+      }
+    },
+    "Additional Accounts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他账户"
+          }
+        }
+      }
+    },
+    "Profile name (e.g. work, personal)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置名称（例如 work、personal）"
+          }
+        }
+      }
+    },
+    "Add Account": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加账户"
+          }
+        }
+      }
+    },
+    "Rescan": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新扫描"
+          }
+        }
+      }
+    },
+    "Scan your home directory for new profile folders without restarting Codenotch.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需重启 Codenotch，即可扫描个人目录中的新配置文件夹。"
+          }
+        }
+      }
+    },
+    "Creates %@ and adds %@ above. Open its account source from the row's menu to sign in; no restart is needed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建 %@，并在上方添加 %@。从该行菜单打开账户来源即可登录，无需重启。"
+          }
+        }
+      }
+    },
+    "Show the other models": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示其他模型"
+          }
+        }
+      }
+    },
+    "Off lists only the model data chosen above in the hover card.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后，悬停卡片只列出上方所选的模型数据。"
+          }
+        }
+      }
+    },
+    "Mistral API key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mistral API 密钥"
+          }
+        }
+      }
+    },
+    "Paste an API key from Mistral Console. Not needed with MISTRAL_API_KEY exported or configured in ~/.vibe/.env. Stored in your login keychain.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴 Mistral Console 中的 API 密钥。若已导出 MISTRAL_API_KEY 或已在 ~/.vibe/.env 中配置则无需填写。密钥保存在登录钥匙串中。"
+          }
+        }
+      }
+    },
+    "Venice API key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Venice API 密钥"
+          }
+        }
+      }
+    },
+    "Create a key at venice.ai › Settings › API. Not needed with VENICE_API_KEY exported. Stored in your login keychain.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 venice.ai › Settings › API 创建密钥。若已导出 VENICE_API_KEY 则无需填写。密钥保存在登录钥匙串中。"
+          }
+        }
+      }
+    },
+    "Use Only This": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅使用此账号"
+          }
+        }
+      }
+    },
+    "Talk to Claude Code from beside the Dock": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在程序坞旁与 Claude Code 对话"
+          }
+        }
+      }
+    },
+    "Codedock shows a session's status and history, answers its questions and sends messages. Turn it on in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codedock 可查看会话状态和历史、回答问题并发送消息，在设置中开启。"
+          }
+        }
+      }
+    },
+    "A Tasks ring and a focus timer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务圆环与专注计时"
+          }
+        }
+      }
+    },
+    "Today's tasks from Things 3, Reminders or Todoist, with focus time kept per project. Off by default.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 Things 3、提醒事项或 Todoist 的当天任务，并按项目记录专注时长。默认关闭。"
+          }
+        }
+      }
+    },
+    "More providers and accounts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多供应商与账号"
+          }
+        }
+      }
+    },
+    "Droid, Mistral, Venice, Qwen.ai and MiMo join the list, off by default. Add or rescan accounts in Settings without restarting.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增 Droid、Mistral、Venice、Qwen.ai 和 MiMo，默认关闭。可在设置中添加或重新扫描账号，无需重启。"
+          }
+        }
+      }
+    },
+    "More ways to read the rings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圆环显示更灵活"
+          }
+        }
+      }
+    },
+    "Lead with the fullest limit, see usage pace on the ring, change the font size, or keep the notch open while a session is active.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可优先显示用量最高的额度、在圆环上查看消耗速度、调整字号，或在会话活跃时保持刘海展开。"
+          }
+        }
+      }
+    },
+    "Codedock, tasks and more providers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codedock、任务圆环与更多供应商"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

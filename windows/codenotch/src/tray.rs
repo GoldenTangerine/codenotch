@@ -20,7 +20,7 @@ pub(crate) struct Reading {
 }
 
 fn readings(app: &AppHandle) -> Vec<Reading> {
-    crate::TRAY_PROVIDER_IDS.iter().map(|&id| {
+    shown(app).into_iter().map(|id| {
         let snapshot = crate::snapshot_of(app, id);
         let fraction = crate::ring_fraction(app, id, &snapshot);
         Reading { id, snapshot, fraction }
@@ -66,9 +66,6 @@ fn menu_lines(lang: &str, readings: &[Reading]) -> Vec<(String, String, bool)> {
     let mut lines = Vec::new();
     for reading in readings {
         let (id, snap) = (reading.id, &reading.snapshot);
-        if snap.status == "absent" {
-            continue;
-        }
         let head = traymenu::header(
             crate::provider_label(id),
             reading.fraction,
@@ -84,6 +81,20 @@ fn menu_lines(lang: &str, readings: &[Reading]) -> Vec<(String, String, bool)> {
         }
     }
     lines
+}
+
+/// The providers the menu, its tooltip and the reset alerts cover: those with something to report,
+/// narrowed to the ones switched on in Settings, as the notch narrows its rings. Listing every
+/// provider that had a snapshot put z.ai, OpenCode and Cursor in the menu of someone who had turned
+/// them off.
+pub(crate) fn shown(app: &AppHandle) -> Vec<&'static str> {
+    let present: Vec<&'static str> = crate::TRAY_PROVIDER_IDS
+        .into_iter()
+        .filter(|id| crate::snapshot_of(app, id).status != "absent")
+        .collect();
+    let st = app.state::<crate::AppState>();
+    let slots = st.cfg.lock().unwrap().notch_slots.clone();
+    crate::config::shown_providers(&present, &slots)
 }
 
 fn build_menu_from(app: &AppHandle, lang: &str, lines: &[(String, String, bool)]) -> tauri::Result<Menu<Wry>> {
@@ -131,9 +142,6 @@ fn tooltip(lang: &str, readings: &[Reading]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for reading in readings {
         let (id, snap) = (reading.id, &reading.snapshot);
-        if snap.status == "absent" {
-            continue;
-        }
         let value = reading.fraction
             .map(|f| format!("{}%", traymenu::pct(f)))
             .unwrap_or_else(|| "—".into());

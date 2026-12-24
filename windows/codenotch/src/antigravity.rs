@@ -71,8 +71,8 @@ pub fn request_refresh() {
     }
 }
 
+#[cfg(test)]
 pub fn request_hover_refresh() {
-    // Hover must not wake the legacy adapter's periodic poller, except for a CLI read that is due.
     if let Some(sender) = REFRESH_CLI.lock().unwrap().as_ref() {
         let _ = sender.try_send(());
     } else {
@@ -187,9 +187,16 @@ fn run_hidden(program: &str, args: &[&str]) -> String {
     cmd.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
 }
 
-/// The process table is the only source of truth: the token is on the command line and the port is written nowhere
+/// `language_server` 2.36 no longer puts `--csrf_token` on its command line: it starts with
+/// `--read_host_bridge_token_from_stdin` and writes the token, with the port, to
+/// `~/.gemini/antigravity*/daemon/hub_<port>.json`. The process table then has nothing to scrape,
+/// and the loopback port answers 401 without the header. Read the hub files first; the command
+/// line is kept for builds that still carry the flag there.
 #[cfg(windows)]
 fn discover() -> Option<Endpoint> {
+    if let Some(endpoint) = hub_endpoint() {
+        return Some(endpoint);
+    }
     // PowerShell CIM query: one "pid<TAB>commandline" per line
     let table = run_hidden(
         "powershell",
@@ -207,6 +214,66 @@ fn discover() -> Option<Endpoint> {
     }
     Some(Endpoint { ports, csrf })
 }
+
+/// The newest hub whose HTTPS port is actually in LISTENING, with the token that goes with it.
+/// Antigravity leaves one file behind per run, so mtime alone can name a port that is already gone.
+#[cfg(windows)]
+fn hub_endpoint() -> Option<Endpoint> {
+    hub_endpoint_in(&state_roots(), &listening_ports_all())
+}
+
+/// Split from the environment for the test: the directories it reads and the ports that answer
+/// are both facts about the machine, and neither can be faked by a unit test.
+#[cfg(windows)]
+fn hub_endpoint_in(roots: &[PathBuf], listening: &[u16]) -> Option<Endpoint> {
+    let mut hubs: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    for root in roots {
+        let Ok(rd) = std::fs::read_dir(root.join("daemon")) else { continue };
+        for path in rd.flatten().map(|e| e.path()) {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if name.starts_with("hub_") && name.ends_with(".json") {
+                let at = std::fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+                hubs.push((at, path));
+            }
+        }
+    }
+    hubs.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, path) in hubs {
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        let Ok(hub) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+        let Some(csrf) = hub.get("csrfToken").and_then(|v| v.as_str()) else { continue };
+        let port = hub.get("httpsPort").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+        if port != 0 && listening.contains(&port) {
+            return Some(Endpoint { ports: vec![port], csrf: csrf.to_string() });
+        }
+    }
+    None
+}
+
+/// Every loopback port in LISTENING, from the same netstat the per-pid lookup reads
+#[cfg(windows)]
+fn listening_ports_all() -> Vec<u16> {
+    let out = run_hidden("netstat", &["-ano", "-p", "TCP"]);
+    let mut ports: Vec<u16> = out
+        .lines()
+        .filter(|l| l.contains("LISTENING"))
+        .filter_map(|l| {
+            let cols: Vec<&str> = l.split_whitespace().collect();
+            if cols.len() < 5 {
+                return None;
+            }
+            let local = cols[1];
+            if !local.starts_with("127.0.0.1:") {
+                return None;
+            }
+            local.rsplit(':').next()?.parse::<u16>().ok()
+        })
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+}
+
 #[cfg(not(windows))]
 fn discover() -> Option<Endpoint> {
     let table = run_hidden("ps", &["-Ao", "pid,command"]);
@@ -322,6 +389,7 @@ pub fn windows_from_bridge(v: &serde_json::Value) -> Vec<LimitWindow> {
     let Some(groups) = v.pointer("/response/groups").and_then(|g| g.as_array()) else { return out };
     for g in groups {
         let gname = g.get("displayName").and_then(|x| x.as_str());
+        let is_argon_group = gname.is_some_and(|n| n.to_lowercase().contains("argon"));
         let Some(buckets) = g.get("buckets").and_then(|b| b.as_array()) else { continue };
         for b in buckets {
             let Some(rem) = b.get("remainingFraction").and_then(|x| x.as_f64()) else { continue };
@@ -329,11 +397,29 @@ pub fn windows_from_bridge(v: &serde_json::Value) -> Vec<LimitWindow> {
                 continue;
             }
             let bname = b.get("displayName").and_then(|x| x.as_str());
-            let id = b.get("bucketId").and_then(|x| x.as_str()).or(gname).unwrap_or("quota").to_string();
+            let raw_id = b.get("bucketId").and_then(|x| x.as_str()).or(gname).unwrap_or("quota");
+            let is_argon = is_argon_group
+                || raw_id.to_lowercase().contains("argon")
+                || bname.is_some_and(|n| n.to_lowercase().contains("argon"));
+            let id = if is_argon {
+                "Claude and GPT models Argon Weekly Limit".to_string()
+            } else {
+                raw_id.to_string()
+            };
+            let label = if is_argon {
+                "Argon".to_string()
+            } else {
+                lane_name(&id).or(gname).or(bname).unwrap_or("Usage").to_string()
+            };
+            let group = if is_argon {
+                Some("Claude and GPT models".to_string())
+            } else {
+                gname.map(String::from)
+            };
             out.push(LimitWindow {
-                label: lane_name(&id).or(gname).or(bname).unwrap_or("Usage").to_string(),
-                group: gname.map(String::from),
-                duration_ms: quota_duration_ms(b),
+                label,
+                group,
+                duration_ms: quota_duration_ms(b).or(if is_argon { Some(SEVEN_DAYS_MS) } else { None }),
                 id,
                 used: (1.0 - rem).clamp(0.0, 1.0),
                 resets_at: parse_iso(b.get("resetTime")),
@@ -394,10 +480,16 @@ pub(crate) fn order_lanes(windows: &mut [LimitWindow]) {
             groups.push(w.group.clone());
         }
     }
-    let rank = |w: &LimitWindow| match lane_name(&w.id) {
-        Some("5-hour Limit") => 0,
-        Some(_) => 1,
-        None => 2,
+    let rank = |w: &LimitWindow| {
+        if w.id.to_lowercase().contains("argon") || w.label.to_lowercase().contains("argon") {
+            2
+        } else {
+            match lane_name(&w.id) {
+                Some("5-hour Limit") => 0,
+                Some(_) => 1,
+                None => 3,
+            }
+        }
     };
     windows.sort_by_key(|w| (groups.iter().position(|g| *g == w.group), rank(w)));
 }
@@ -788,7 +880,11 @@ fn start_cli(app: AppHandle) {
 
         let mut last_attempt: Option<Instant> = None;
 
-        while receiver.recv().is_ok() {
+        loop {
+            match receiver.recv_timeout(CLI_TTL) {
+                Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
             if last_attempt.is_some_and(|last| last.elapsed() < CLI_TTL) {
                 continue;
             }
@@ -1190,5 +1286,47 @@ mod tests {
         assert_eq!(super::server_in(&format!("{cli}\n{hub}")), Some((9052, "hub-token".into())));
         assert_eq!(super::server_in(&format!("{hub}\n{ide}")), Some((4410, "ide-token".into())));
         assert_eq!(super::server_in(cli), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_hub_file_names_the_live_port_and_its_token() {
+        // language_server 2.36 stopped putting the token on its command line and writes this file
+        // instead. One file is left behind per run, so only the hub whose port still answers counts.
+        let home = std::env::temp_dir().join(format!("codenotch-hub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let daemon = home.join(".gemini").join("antigravity").join("daemon");
+        std::fs::create_dir_all(&daemon).unwrap();
+        std::fs::write(daemon.join("hub_60939.json"),
+            r#"{"pid":57164,"httpsPort":60938,"httpPort":60939,"lsVersion":"2.36.0","csrfToken":"live-token"}"#)
+            .unwrap();
+        let roots = super::state_roots_in(&home);
+        assert_eq!(
+            super::hub_endpoint_in(&roots, &[60938]),
+            Some(super::Endpoint { ports: vec![60938], csrf: "live-token".into() }),
+            "the listening port is the endpoint, with the token beside it"
+        );
+
+        // The file a closed IDE left behind names a port that answers nothing.
+        assert_eq!(super::hub_endpoint_in(&roots, &[50001]), None);
+
+        // Newest first: a fresh run's hub wins over the older one still in the directory.
+        std::fs::write(daemon.join("hub_50001.json"), r#"{"httpsPort":50001,"csrfToken":"newer-token"}"#)
+            .unwrap();
+        assert_eq!(
+            super::hub_endpoint_in(&roots, &[60938, 50001]),
+            Some(super::Endpoint { ports: vec![50001], csrf: "newer-token".into() })
+        );
+        // …and is skipped when that port is gone, rather than hiding the one that still works.
+        assert_eq!(
+            super::hub_endpoint_in(&roots, &[60938]),
+            Some(super::Endpoint { ports: vec![60938], csrf: "live-token".into() })
+        );
+
+        // Without a token the hub answers 401; the command line remains the fallback then.
+        std::fs::write(daemon.join("hub_50001.json"), r#"{"httpsPort":50001}"#).unwrap();
+        assert_eq!(super::hub_endpoint_in(&roots, &[50001]), None);
+
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

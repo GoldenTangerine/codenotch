@@ -40,6 +40,28 @@ struct ReleaseNote: Equatable {
 enum ReleaseNotes {
     private static var local: [ReleaseNote] { [
         ReleaseNote(
+            version: "1.29.0",
+            headline: L10n.t("Codedock, tasks and more providers"),
+            changes: [
+                ReleaseNote.Change(
+                    title: L10n.t("Talk to Claude Code from beside the Dock"),
+                    detail: L10n.t("Codedock shows a session's status and history, answers its questions and sends messages. Turn it on in Settings.")
+                ),
+                ReleaseNote.Change(
+                    title: L10n.t("A Tasks ring and a focus timer"),
+                    detail: L10n.t("Today's tasks from Things 3, Reminders or Todoist, with focus time kept per project. Off by default.")
+                ),
+                ReleaseNote.Change(
+                    title: L10n.t("More providers and accounts"),
+                    detail: L10n.t("Droid, Mistral, Venice, Qwen.ai and MiMo join the list, off by default. Add or rescan accounts in Settings without restarting.")
+                ),
+                ReleaseNote.Change(
+                    title: L10n.t("More ways to read the rings"),
+                    detail: L10n.t("Lead with the fullest limit, see usage pace on the ring, change the font size, or keep the notch open while a session is active.")
+                )
+            ]
+        ),
+        ReleaseNote(
             version: "1.25.3",
             headline: L10n.t("Clearer Kimi monthly quotas from Code Switch R"),
             changes: [

@@ -161,6 +161,7 @@ struct ProviderSummary: Identifiable, Equatable {
     var usesKeychain: Bool {
         (ClaudeProfile.isClaude(providerID: id) && !RemoteHost.isRemoteClaude(providerID: id))
             || id == AntigravityProfile.defaultID || id == "cursor" || id == "muse"
+            || id == "apify" || id == "droid"
     }
 
     let id: String

@@ -21,6 +21,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var phoneLinkPairing: PhoneLinkPairing?
     var phoneLinkRegistry: PhoneLinkRegistry?
     private var activityCoordinator: ActivityCoordinator?
+    /// Codedock: the pill beside the Dock that types into a running Claude
+    /// Code session. Only while the preference is on.
+    private var dockChat: DockChatController?
+    private var codedockMonitors: [(ClaudeProfile, ClaudeSessionMonitor)] = []
+
+    /// Shows or takes away Codedock to match the preference, following the
+    /// Claude sessions the monitors currently watch.
+    @MainActor private func applyCodedock() {
+        guard !isRunningTests, preferences?.codedockEnabled == true, let fleet = notchFleet else {
+            dockChat?.close()
+            dockChat = nil
+            return
+        }
+        // The menu's model is fed every reading the notch is, so the pill
+        // draws the very ring the notch does.
+        if dockChat == nil { dockChat = DockChatController(usage: fleet.menuModel) }
+        dockChat?.watch(codedockMonitors.map { (profile: $0.0, monitor: $0.1) })
+    }
     private var openCodeActivityBridge: OpenCodeActivityBridge?
     /// OpenCode 桥接上报的自定义端点会话，按端点 ID 合入活动路由。
     private var openCodeSessions: [String: [AgentSession]] = [:]
@@ -28,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lmstudioMetrics: LMStudioMetrics?
     private var omlxMetrics: OMLXMetrics?
     private var preferences: Preferences?
+    private var catalog: QueryCatalog?
     private var settings: SettingsWindowController?
     private var whatsNew: WhatsNewWindowController?
     /// Held for the life of the app: releasing it stops the scheduled checks.
@@ -90,24 +109,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The snapshots as the rings draw them: the vendor's own, with the weekly
-    /// window leading where that is switched on, and the daily pace laid over
-    /// that where it is. One place, so the notch and the phone agree on what a
+    /// window leading where that is switched on, the fullest limit over that
+    /// where it is, and the daily pace laid over both where it is. One place, so the notch and the phone agree on what a
     /// ring means. The menu bar and the alert watchers are deliberately fed the
     /// vendor's own order instead — see their sink.
-    static func drawn(_ snapshots: [ProviderSnapshot], weekly: Bool, paced: Bool)
+    static func drawn(_ snapshots: [ProviderSnapshot], weekly: Bool, paced: Bool,
+                      fullest: Bool = false)
     -> [ProviderSnapshot] {
-        DailyPace.apply(to: WeeklyHeadline.apply(to: snapshots, enabled: weekly), enabled: paced)
+        DailyPace.apply(
+            to: FullestHeadline.apply(
+                to: WeeklyHeadline.apply(to: snapshots, enabled: weekly),
+                enabled: fullest),
+            enabled: paced)
     }
 
     /// Every Claude Code configuration directory on this Mac — `~/.claude` and
-    /// any `~/.claude-<slug>` — found once at launch. Each gets a usage
+    /// any `~/.claude-<slug>` — found at launch and again on a rescan. Each gets a usage
     /// provider and a session monitor of its own, keyed by the same id, so a
     /// work login's sessions spin the work ring and nobody else's.
-    private let claudeProfiles = ClaudeProfile.discover()
-    private let codexProfiles = CodexProfile.discover()
-    private let commandCodeProfiles = CommandCodeProfile.discover()
-    private let antigravityProfiles = AntigravityProfile.discover()
+    private var claudeProfiles = ClaudeProfile.discover()
+    private var codexProfiles = CodexProfile.discover()
+    private var commandCodeProfiles = CommandCodeProfile.discover()
+    private var antigravityProfiles = AntigravityProfile.discover()
     private let grokProfiles = GrokProfile.discover()
+    /// `~/.kiro-<slug>` homes kiro-cli is signed into, beside the real one.
+    private let kiroProfiles = KiroProfile.discover()
+    private var baseMonitors: [String: any AgentActivityMonitor] = [:]
     /// Held as concrete providers, not just handed to the store: the token
     /// refresher needs to ask one of them how long its token has left, and the
     /// protocol has no business carrying that.
@@ -132,6 +159,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Preferences.migrateFromPreviousName()
         let preferences = Preferences()
         self.preferences = preferences
+        claudeProfiles = ClaudeProfile.discover(configuredSlugs: preferences.configuredSlugs(for: .claude))
+        codexProfiles = CodexProfile.discover(configuredSlugs: preferences.configuredSlugs(for: .codex))
+        antigravityProfiles = AntigravityProfile.discover(configuredSlugs: preferences.configuredSlugs(for: .antigravity))
+        commandCodeProfiles = CommandCodeProfile.discover(configuredSlugs: preferences.configuredSlugs(for: .commandCode))
 
         // One notch per display: the fleet owns a controller for each screen
         // the scope asks for and fans every reading out to all of them. The
@@ -140,6 +171,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // notch would already have flashed on the default edge.
         let fleet = NotchFleet(scope: preferences.notchScope, edge: preferences.notchEdge)
         self.notchFleet = fleet
+        preferences.$codedockEnabled
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.applyCodedock() }
+            .store(in: &cancellables)
 
         // `CODENOTCH_DEMO=1` puts the design frame's three providers and one
         // local model on screen with its numbers, for screenshots and for
@@ -159,6 +196,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // login is explicit, stays in Codenotch's own WKWebView store, and
             // the page-local requests are refreshed only after that login.
             let deepSeek = WebSessionProvider(site: Sites.deepSeek)
+            // 三者的额度只在各自控制台的登录会话里可读，默认关闭，启用后在应用内登录。
+            let qianwen = WebSessionProvider(site: Sites.qianwen)
+            let mimo = WebSessionProvider(site: Sites.mimo)
+            let qwenAI = WebSessionProvider(site: Sites.qwenAI)
             let qoder = WebSessionProvider(site: Sites.qoder(region: preferences.qoderRegion))
             // MiniMax's ring is MiniMaxProvider. The sheet is the same kind of
             // WebView DeepSeek uses, but it must not join `webProviders`:
@@ -171,7 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let miniMaxProvider = MiniMaxProvider(web: miniMaxWeb)
             // DeepSeek's ring is DeepSeekProvider, which reads either this
             // sign-in or an API key, so the WebView is not a ring of its own.
-            let webProviders: [WebSessionProvider] = [qoder]
+            let webProviders: [WebSessionProvider] = [qianwen, mimo, qwenAI, qoder]
             fleet.signInItems = [deepSeek, miniMaxWeb, qoder].map { provider in
                 let name = provider.displayName
                 return (title: L10n.t("Sign in to \(name)…"),
@@ -207,36 +248,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ClaudeOAuthProvider(profile: $0, displayName: claudeNames[$0.id], loginCount: claudeProfiles.count)
             }
             self.claudeProviders = claudeProviders
-            let nativeProviders: [UsageProvider] = claudeProviders
-                    + [CursorLocalProvider()]
-                    + codexProfiles.map { CodexLocalProvider(profile: $0) }
-                    + antigravityProfiles.map { AntigravityProvider(profile: $0) }
-                    + [GLMProvider(), miniMaxProvider, GrokBotProvider(), DevinLocalProvider(), OpenCodeProvider()]
-                    + grokProfiles.map { GrokLocalProvider(profile: $0) }
-                    + [GitHubCopilotProvider(), KimiProvider(), KiroProvider(),
-                       HiggsfieldProvider(), KreaProvider(),
-                       MuseLocalProvider(),
-                       OllamaLocalProvider(endpoint: URL(string: preferences.ollamaEndpoint)!),
-                       LMStudioLocalProvider(endpoint: URL(string: preferences.lmstudioEndpoint)!),
-                       OMLXLocalProvider(endpoint: URL(string: preferences.omlxEndpoint)!),
-                       OllamaProvider(),
-                       // A closure, not the value: the provider is an actor and
-                       // re-reads the budget on every fetch, so a ceiling typed
-                       // into Settings applies without a restart.
-                       GeminiAPIProvider(budget: {
-                           Preferences.storedEffectiveCeiling(for: "gemini-api")
-                       })]
-                    + commandCodeProfiles.map { CommandCodeProvider(profile: $0) }
-                    + {
-                        let manual = ManualProvider(
-                            limitProvider: { Preferences.storedManualProviderLimit() },
-                            scheduleProvider: { Preferences.storedManualProviderSchedule() }
-                        )
-                        self.manualProvider = manual
-                        return [manual as UsageProvider]
-                    }()
-                    + [DeepSeekProvider(web: deepSeek)]
-                    + webProviders
+            // 分段拼接：供应商数量多，单个表达式会超出编译器的类型推断时限。
+            let manual = ManualProvider(
+                limitProvider: { Preferences.storedManualProviderLimit() },
+                scheduleProvider: { Preferences.storedManualProviderSchedule() }
+            )
+            self.manualProvider = manual
+            var nativeProviders: [UsageProvider] = claudeProviders
+            nativeProviders.append(CursorLocalProvider())
+            nativeProviders += codexProfiles.map { CodexLocalProvider(profile: $0) as UsageProvider }
+            nativeProviders += antigravityProfiles.map { AntigravityProvider(profile: $0) as UsageProvider }
+            nativeProviders += [GLMProvider(), miniMaxProvider, GrokBotProvider(), DevinLocalProvider(),
+                                DroidProvider(), OpenCodeProvider()] as [UsageProvider]
+            nativeProviders += grokProfiles.map { GrokLocalProvider(profile: $0) as UsageProvider }
+            nativeProviders += [GitHubCopilotProvider(), KimiProvider()] as [UsageProvider]
+            nativeProviders += kiroProfiles.map { KiroProvider(profile: $0) as UsageProvider }
+            nativeProviders += [AmpProvider(), ApifyProvider(), VeniceProvider(), KiloProvider(),
+                                HiggsfieldProvider(), KreaProvider(), MistralProvider(),
+                                MuseLocalProvider(),
+                                OllamaLocalProvider(endpoint: URL(string: preferences.ollamaEndpoint)!),
+                                LMStudioLocalProvider(endpoint: URL(string: preferences.lmstudioEndpoint)!),
+                                OMLXLocalProvider(endpoint: URL(string: preferences.omlxEndpoint)!),
+                                OllamaProvider()] as [UsageProvider]
+            // A closure, not the value: the provider is an actor and
+            // re-reads the budget on every fetch, so a ceiling typed
+            // into Settings applies without a restart.
+            nativeProviders.append(GeminiAPIProvider(budget: {
+                Preferences.storedEffectiveCeiling(for: "gemini-api")
+            }))
+            nativeProviders += commandCodeProfiles.map { CommandCodeProvider(profile: $0) as UsageProvider }
+            nativeProviders += [manual, DeepSeekProvider(web: deepSeek)] as [UsageProvider]
+            nativeProviders += webProviders
+            nativeProviders.append(TasksProvider())
             preferences.reconcile(discoveredIDs: nativeProviders.map(\.id))
             let catalog = QueryCatalog(providers: nativeProviders,
                 disconnected: preferences.disconnectedIDs(among: nativeProviders.map(\.id)))
@@ -271,6 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.updateActivity()
             }
             catalog.onChange = applyCatalog
+            self.catalog = catalog
             CostAccountStore.shared.configure(entries: catalog.entries, claude: claudeProfiles,
                 codex: codexProfiles, disconnected: store.disconnected, linkedMode: preferences.codeSwitchEnabled,
                 nicknames: preferences.accountNicknames)
@@ -319,7 +363,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         codex: self.codexProfiles, disconnected: store.disconnected,
                         linkedMode: preferences.codeSwitchEnabled, nicknames: nicknames)
                 }.store(in: &cancellables)
+            for web in [qianwen, mimo, qwenAI] {
+                web.onAuthenticated = { [weak catalog, weak store, id = web.id] in
+                    for entry in catalog?.automaticEntryIDs(for: id) ?? [] {
+                        store?.providerAuthenticationChanged(providerID: entry)
+                    }
+                }
+            }
+            preferences.$configuredProfiles.dropFirst().removeDuplicates().receive(on: RunLoop.main)
+                .sink { [weak self] _ in self?.rescanProfiles() }
+                .store(in: &cancellables)
             Costs.attach(to: store)
+            // 任务条目同样来自查询目录，按目录里的条目 ID 刷新。
+            Tasks.attach(to: store, entryIDs: { [weak catalog] in
+                catalog?.automaticEntryIDs(for: TasksProvider.providerID) ?? []
+            })
             store.asksProviderOnLook = { [weak preferences] in preferences?.asksProviderOnLook ?? false }
             preferences.$codeSwitchEnabled.removeDuplicates().receive(on: RunLoop.main)
                 .sink { [weak self, weak catalog, weak store] enabled in
@@ -494,16 +552,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 getSnapshot: { @Sendable [weak store, weak fleet, weak preferences] in
                     guard let store, let fleet, let preferences else { return nil }
                     let snap = await MainActor.run {
-                        PhoneLinkSnapshotBuilder.build(
-                            snapshots: DailyPace.apply(to: store.snapshots,
-                                                       enabled: preferences.claudeDailyPaceRing),
-                            sessions: Array(fleet.sessions.values.flatMap { $0 }),
-                            disconnected: store.disconnected,
-                            order: preferences.providerOrder,
-                            serverName: PhoneLinkNetwork.getComputerName(),
-                            serverVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0",
-                            now: Date()
-                        )
+                        PhoneLinkSnapshotBuilder.current(store: store, fleet: fleet, preferences: preferences)
                     }
                     return try? JSONEncoder().encode(snap)
                 },
@@ -516,16 +565,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         try? await Task.sleep(nanoseconds: 1_000_000_000)
                     }
                     let snap = await MainActor.run {
-                        PhoneLinkSnapshotBuilder.build(
-                            snapshots: DailyPace.apply(to: store.snapshots,
-                                                       enabled: preferences.claudeDailyPaceRing),
-                            sessions: Array(fleet.sessions.values.flatMap { $0 }),
-                            disconnected: store.disconnected,
-                            order: preferences.providerOrder,
-                            serverName: PhoneLinkNetwork.getComputerName(),
-                            serverVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0",
-                            now: Date()
-                        )
+                        PhoneLinkSnapshotBuilder.current(store: store, fleet: fleet, preferences: preferences)
                     }
                     return try? JSONEncoder().encode(snap)
                 }
@@ -566,6 +606,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 },
                 previewWeeklyLimitAlert: { [weak self] in
                     self?.previewWeeklyLimitAlert()
+                },
+                rescanProfiles: { [weak self] in
+                    self?.rescanProfiles()
                 },
                 usageStore: store, botModel: fleet.menuModel, ollamaRelay: relay, lmstudioMetrics: lmstudio,
                 omlxMetrics: omlx,
@@ -637,6 +680,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem.autoOrders = preferences.ringOrder == .remaining
             statusItem.reading = preferences.menuBarReading
             statusItem.visualMode = preferences.menuBarVisualMode
+            statusItem.watchLimit = preferences.watchLimit
+            statusItem.criticalLimit = preferences.criticalLimit
             statusItem.activityStyle = preferences.menuBarActivityStyle
 
             preferences.$appPresence
@@ -768,6 +813,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .sink { [weak fleet] editing in fleet?.previewGeometry(editing: editing) }
                 .store(in: &cancellables)
 
+            preferences.$keepOpenWhileSessionActive
+                .receive(on: RunLoop.main)
+                .sink { [weak fleet] in fleet?.apply(keepOpenWhileSessionActive: $0) }
+                .store(in: &cancellables)
+
             preferences.$autoHideMode
                 .receive(on: RunLoop.main)
                 .sink { [weak fleet] in fleet?.apply(autoHideMode: $0) }
@@ -781,6 +831,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$deepSeekPricingSchedule
                 .receive(on: RunLoop.main)
                 .sink { [weak fleet] in fleet?.apply(deepSeekPricingSchedule: $0) }
+                .store(in: &cancellables)
+
+            preferences.$deepSeekDisplayMode
+                .dropFirst()
+                .removeDuplicates()
+                .receive(on: RunLoop.main)
+                .sink { [weak store, weak catalog] _ in
+                    for id in catalog?.automaticEntryIDs(for: "deepseek") ?? [] { store?.refresh(providerID: id) }
+                }
                 .store(in: &cancellables)
 
             // The holiday check is a network request, so it runs only for
@@ -934,8 +993,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$watchLimit
                 .combineLatest(preferences.$criticalLimit)
                 .receive(on: RunLoop.main)
-                .sink { [weak fleet] watch, critical in
+                .sink { [weak fleet, weak statusItem] watch, critical in
                     fleet?.apply(watchLimit: watch, criticalLimit: critical)
+                    statusItem?.watchLimit = watch
+                    statusItem?.criticalLimit = critical
                 }
                 .store(in: &cancellables)
 
@@ -997,6 +1058,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$busyIndicatorStyle
                 .receive(on: RunLoop.main)
                 .sink { [weak fleet] in fleet?.apply(busyIndicatorStyle: $0) }
+                .store(in: &cancellables)
+
+            preferences.$fontSizeOption
+                .receive(on: RunLoop.main)
+                .sink { [weak fleet] in fleet?.apply(typographyScale: $0.scale) }
                 .store(in: &cancellables)
 
             Publishers.CombineLatest(preferences.$connectedProviders, preferences.$disabledModels)
@@ -1109,10 +1175,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let snapshots = local + linked.filter { self?.preferences?.hiddenCodeSwitchProviders.contains($0.id) != true }
                     self?.localSnapshots = local
                     self?.updateActivity()
-                    notifier.observe(snapshots)
-                    resetWatcher.observe(snapshots)
-                    limitWatcher.observe(snapshots)
-                    for snapshot in snapshots {
+                    // 任务环是“已完成 ÷ 全部”，不是供应商额度，清空或载入列表都不算额度重置。
+                    let watched = snapshots.filter { !$0.isTasks }
+                    notifier.observe(watched)
+                    resetWatcher.observe(watched)
+                    limitWatcher.observe(watched)
+                    for snapshot in watched {
                         if let used = snapshot.headline?.used, used > 0 {
                             self?.preferences?.recordPeakUsage(providerID: snapshot.id, used: used)
                         }
@@ -1129,9 +1197,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .sink { [weak self] _ in self?.updateActivity() }
                 .store(in: &cancellables)
             // 自动排序和隐藏只改变刘海中本机账号的显示，额度提醒与菜单栏仍使用完整读数。
-            preferences.$ringOrder.combineLatest(preferences.$hideDepletedAccounts)
+            preferences.$ringOrder.combineLatest(preferences.$hideDepletedAccounts, preferences.$fullestLimitHeadline)
                 .dropFirst().receive(on: RunLoop.main)
-                .sink { [weak self] _, _ in self?.updateActivity() }
+                .sink { [weak self] _, _, _ in self?.updateActivity() }
                 .store(in: &cancellables)
             preferences.$botAppearances.receive(on: RunLoop.main)
                 .sink { [weak fleet] in fleet?.apply(botAppearances: $0) }
@@ -1189,86 +1257,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // What each agent is doing right now, so the notch can say whether it is
         // still working without you switching to it.
-        var monitors: [String: any AgentActivityMonitor] = [
+        baseMonitors = [
             "cursor": CursorActivityMonitor(),
             "gemini-api": GeminiAPIActivityMonitor(),
             "kimi": KimiActivityMonitor(),
         ]
-        for profile in grokProfiles {
-            monitors[profile.id] = GrokActivityMonitor(
-                activeURL: profile.configDirectory.appendingPathComponent("active_sessions.json"),
-                sessionsRoot: profile.configDirectory.appendingPathComponent("sessions")
-            )
-        }
-        for profile in antigravityProfiles {
-            monitors[profile.id] = AntigravityActivityMonitor(profile: profile)
-        }
-        var claudeMonitors: [ClaudeSessionMonitor] = []
-        var claudeMonitorsByProfile: [(ClaudeProfile, ClaudeSessionMonitor)] = []
-        for profile in claudeProfiles {
-            let monitor = ClaudeSessionMonitor(
-                directory: profile.sessionsDirectory,
-                projects: profile.projectsDirectory
-            )
-            claudeMonitors.append(monitor)
-            claudeMonitorsByProfile.append((profile, monitor))
-            monitors[profile.id] = monitor
-        }
-
-        // With one profile there is nothing to attribute: every session in the
-        // directory is that account's, by definition. With two or more there
-        // is, because the Claude desktop app files the sessions it hosts under
-        // the *default* profile's directory whichever account it is signed in
-        // to — so the second account's work spun the first account's ring, and
-        // switching account in the app did not move it. See
-        // `ClaudeSessionOwnership`.
-        if claudeProfiles.count > 1 {
-            let index = ClaudeDesktopSessionIndex()
-            let directories = claudeProfiles.map(\.sessionsDirectory)
-            var accounts: [String: String] = [:]
-            var transcripts: [String: ClaudeTranscriptReader] = [:]
-            for profile in claudeProfiles {
-                let path = profile.sessionsDirectory.path
-                if let account = profile.accountID() { accounts[path] = account }
-                transcripts[path] = ClaudeTranscriptReader(projects: profile.projectsDirectory)
-            }
-            let profileIDs = Dictionary(uniqueKeysWithValues: claudeProfiles.map {
-                ($0.sessionsDirectory.path, $0.id)
-            })
-            for (profile, monitor) in claudeMonitorsByProfile {
-                var ownership = ClaudeSessionOwnership(
-                    own: profile.sessionsDirectory,
-                    directories: directories,
-                    accounts: accounts,
-                    transcripts: transcripts,
-                    index: index
-                )
-                ownership.isShown = { [weak preferences] directory in
-                    guard let preferences, let id = profileIDs[directory.path] else { return true }
-                    return preferences.isConnected(id)
-                }
-                monitor.ownership = ownership
-            }
-            let named = accounts.count, total = claudeProfiles.count
-            Log.sessions.info("claude session ownership: \(named, privacy: .public) of \(total, privacy: .public) profiles name an account")
-        }
-        for profile in codexProfiles {
-            monitors[profile.id] = CodexActivityMonitor(profile: profile,
-                usesRolloutCompletion: { [weak preferences = self.preferences] in
-                    preferences?.codexRolloutCompletionEnabled ?? false
-                })
-        }
-
-        // The `/usage` probe is a Claude Code process too, and files a session
-        // for the seconds it runs. Every Claude monitor steps over it by pid
-        // and by its scratch directory, whether or not a token refresher runs
-        // below. Without this the probe showed as a `busy` session, vanished,
-        // and was announced as a turn that finished.
-        for monitor in claudeMonitors {
-            monitor.ignoredPIDs = { ClaudeUsageCLI.runningPIDs }
-            monitor.ignoredWorkingDirectories = [ClaudeUsageCLI.scratchLocation().path]
-        }
-
         // Renewing the token runs the Claude command, which registers a session
         // of its own for the second it lives. Every Claude monitor is told to
         // step over that pid, so it never reaches the notch and never counts as
@@ -1284,13 +1277,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 expiry: { await defaultProvider.tokenExpiry },
                 reload: { await defaultProvider.reloadTokenExpiry() }
             )
-            for monitor in claudeMonitors {
-                monitor.ignoredPIDs = { [weak refresher] in
-                    var pids = ClaudeUsageCLI.runningPIDs
-                    if let pid = refresher?.launchedPID { pids.insert(pid) }
-                    return pids
-                }
-            }
             // The one place the failure becomes visible. The store carries the
             // fact; nothing here retries, and the warning clears itself the
             // moment a reading comes back.
@@ -1305,6 +1291,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             refresher.start()
             tokenRefresher = refresher
         }
+        let monitors = buildMonitors(preferences: preferences)
+        applyCodedock()
         let activity = ActivityCoordinator(monitors: monitors) { [weak self] id, sessions in
             guard let self else { return }
             self.nativeSessions[id] = sessions
@@ -1411,6 +1399,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fleet.apply(watchLimit: preferences.watchLimit, criticalLimit: preferences.criticalLimit)
         fleet.apply(colorTransitionStyle: preferences.colorTransitionStyle)
         fleet.apply(busyIndicatorStyle: preferences.busyIndicatorStyle)
+        fleet.apply(typographyScale: preferences.fontSizeOption.scale)
         fleet.apply(weeklyRingDashed: preferences.weeklyRingDashed)
         fleet.apply(amountRingStyle: preferences.amountRingStyle)
         fleet.apply(showsMoveHandle: preferences.showsMoveHandle)
@@ -1418,6 +1407,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fleet.apply(showsRemainingInNotch: preferences.showsRemainingInNotch)
         fleet.apply(shutRingsWhenSpent: preferences.shutRingsWhenSpent)
         fleet.apply(autoHideMode: preferences.autoHideMode)
+        fleet.apply(keepOpenWhileSessionActive: preferences.keepOpenWhileSessionActive)
         fleet.apply(surfaceStyle: preferences.notchSurfaceStyle)
         fleet.apply(deepSeekPricingEnabled: preferences.deepSeekPricingEnabled)
         fleet.apply(deepSeekPricingSchedule: preferences.deepSeekPricingSchedule)
@@ -1432,6 +1422,135 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak fleet] in fleet?.apply(accentColor: $0) }
+    }
+
+    @MainActor
+    private func buildMonitors(preferences: Preferences) -> [String: any AgentActivityMonitor] {
+        var monitors = baseMonitors
+        for profile in grokProfiles {
+            monitors[profile.id] = GrokActivityMonitor(
+                activeURL: profile.configDirectory.appendingPathComponent("active_sessions.json"),
+                sessionsRoot: profile.configDirectory.appendingPathComponent("sessions")
+            )
+        }
+        for profile in antigravityProfiles {
+            monitors[profile.id] = AntigravityActivityMonitor(profile: profile)
+        }
+        var claudeMonitors: [ClaudeSessionMonitor] = []
+        var claudeMonitorsByProfile: [(ClaudeProfile, ClaudeSessionMonitor)] = []
+        for profile in claudeProfiles {
+            let monitor = ClaudeSessionMonitor(
+                directory: profile.sessionsDirectory,
+                projects: profile.projectsDirectory
+            )
+            claudeMonitors.append(monitor)
+            claudeMonitorsByProfile.append((profile, monitor))
+            monitors[profile.id] = monitor
+        }
+        // Codedock talks to the Claude sessions these monitors find.
+        codedockMonitors = claudeMonitorsByProfile
+
+        // With one profile there is nothing to attribute: every session in the
+        // directory is that account's, by definition. With two or more there
+        // is, because the Claude desktop app files the sessions it hosts under
+        // the *default* profile's directory whichever account it is signed in
+        // to — so the second account's work spun the first account's ring, and
+        // switching account in the app did not move it. See
+        // `ClaudeSessionOwnership`.
+        if claudeProfiles.count > 1 {
+            let index = ClaudeDesktopSessionIndex()
+            let directories = claudeProfiles.map(\.sessionsDirectory)
+            var accounts: [String: String] = [:]
+            var transcripts: [String: ClaudeTranscriptReader] = [:]
+            for profile in claudeProfiles {
+                let path = profile.sessionsDirectory.path
+                if let account = profile.accountID() { accounts[path] = account }
+                transcripts[path] = ClaudeTranscriptReader(projects: profile.projectsDirectory)
+            }
+            let profileIDs = Dictionary(uniqueKeysWithValues: claudeProfiles.map {
+                ($0.sessionsDirectory.path, $0.id)
+            })
+            for (profile, monitor) in claudeMonitorsByProfile {
+                var ownership = ClaudeSessionOwnership(
+                    own: profile.sessionsDirectory,
+                    directories: directories,
+                    accounts: accounts,
+                    transcripts: transcripts,
+                    index: index
+                )
+                ownership.isShown = { [weak preferences] directory in
+                    guard let preferences, let id = profileIDs[directory.path] else { return true }
+                    return preferences.isConnected(id)
+                }
+                monitor.ownership = ownership
+            }
+            let named = accounts.count, total = claudeProfiles.count
+            Log.sessions.info("claude session ownership: \(named, privacy: .public) of \(total, privacy: .public) profiles name an account")
+        }
+        for profile in codexProfiles {
+            monitors[profile.id] = CodexActivityMonitor(profile: profile,
+                usesRolloutCompletion: { [weak preferences] in
+                    preferences?.codexRolloutCompletionEnabled ?? false
+                })
+        }
+
+        // The `/usage` probe is a Claude Code process too, and files a session
+        // for the seconds it runs. Every Claude monitor steps over it by pid
+        // and by its scratch directory, whether or not a token refresher runs
+        // below. Without this the probe showed as a `busy` session, vanished,
+        // and was announced as a turn that finished.
+        let refresher = tokenRefresher
+        for monitor in claudeMonitors {
+            monitor.ignoredPIDs = { [weak refresher] in
+                var pids = ClaudeUsageCLI.runningPIDs
+                if let pid = refresher?.launchedPID { pids.insert(pid) }
+                return pids
+            }
+            monitor.ignoredWorkingDirectories = [ClaudeUsageCLI.scratchLocation().path]
+        }
+        return monitors
+    }
+
+    /// 重新发现本机账号目录与设置中添加的账号，无需重启即可更新查询目录、活动监听和费用归属。
+    @MainActor
+    func rescanProfiles() {
+        guard let preferences, let catalog else { return }
+        let newClaude = ClaudeProfile.discover(configuredSlugs: preferences.configuredSlugs(for: .claude))
+        let newCodex = CodexProfile.discover(configuredSlugs: preferences.configuredSlugs(for: .codex))
+        let newAntigravity = AntigravityProfile.discover(configuredSlugs: preferences.configuredSlugs(for: .antigravity))
+        let newCommandCode = CommandCodeProfile.discover(configuredSlugs: preferences.configuredSlugs(for: .commandCode))
+        guard newClaude.map(\.id) != claudeProfiles.map(\.id)
+            || newCodex.map(\.id) != codexProfiles.map(\.id)
+            || newAntigravity.map(\.id) != antigravityProfiles.map(\.id)
+            || newCommandCode.map(\.id) != commandCodeProfiles.map(\.id)
+            // 目录早已存在、条目曾被删除的账号，重新添加后也要恢复。
+            || preferences.configuredProfiles.contains(where: { profile in
+                !catalog.entries.contains { $0.nativeID == profile.id }
+            }) else { return }
+        claudeProfiles = newClaude
+        codexProfiles = newCodex
+        antigravityProfiles = newAntigravity
+        commandCodeProfiles = newCommandCode
+
+        let desktopOnly = ClaudeDesktopSessionIndex().untrackedAccounts(among: newClaude)
+        let names = ClaudeProfile.displayNames(for: newClaude, anotherAccountInUse: !desktopOnly.isEmpty)
+        // 账号数量决定能否引用本机估算，数量变化时需要重建；其余沿用原实例以保留凭据缓存和退避。
+        let kept = newClaude.count == claudeProviders.count
+            ? Dictionary(uniqueKeysWithValues: claudeProviders.map { ($0.id, $0) }) : [:]
+        claudeProviders = newClaude.map { profile in
+            let name = names[profile.id] ?? profile.displayName
+            if let existing = kept[profile.id], existing.displayName == name { return existing }
+            return ClaudeOAuthProvider(profile: profile, displayName: names[profile.id], loginCount: newClaude.count)
+        }
+        // 先换监听表再更新目录：目录变更会按新的账号来源启停监听。
+        let monitors = buildMonitors(preferences: preferences)
+        applyCodedock()
+        activityCoordinator?.syncMonitors(monitors)
+        catalog.syncProfiles(claudeProviders
+            + newCodex.map { CodexLocalProvider(profile: $0) }
+            + newAntigravity.map { AntigravityProvider(profile: $0) }
+            + newCommandCode.map { CommandCodeProvider(profile: $0) },
+            configured: Set(preferences.configuredProfiles.map(\.id)))
     }
 
     /// Open the notch, and make a noise, when something has just finished.
@@ -1491,7 +1610,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let arranged = ProviderOrder.arrangingLocal(routing.snapshots,
             hiding: preferences?.hideDepletedAccounts == true ? depletedLocalIDs : [],
-            order: preferences?.ringOrder ?? .manual)
+            order: preferences?.ringOrder ?? .manual,
+            leadingFullest: preferences?.fullestLimitHeadline == true)
         if arrangedNotchSnapshots != arranged {
             arrangedNotchSnapshots = arranged
             notchFleet?.setSnapshots(arranged)

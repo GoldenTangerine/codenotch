@@ -10,6 +10,7 @@
 import AppKit
 import CoreTransferable
 import SwiftUI
+import ApplicationServices
 import Combine
 
 /// A Liquid Glass background that falls back to a regular material on macOS
@@ -35,7 +36,7 @@ extension View {
 /// crossing-and-notification machinery it switches is Notifications' to
 /// explain.
 private enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
-    case accounts, codeSwitch, phone, deepseek, ollama, lmstudio, omlx, customEndpoints, remoteHosts, appearance, notifications, costs, general
+    case accounts, codeSwitch, phone, deepseek, ollama, lmstudio, omlx, customEndpoints, remoteHosts, appearance, codedock, notifications, costs, tasks, general
 
     /// The sections the sidebar lists; Phone only once pairing is offered.
     static var visible: [SettingsSection] {
@@ -55,6 +56,8 @@ private enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .customEndpoints: return L10n.t("Custom Endpoints")
         case .remoteHosts:    return L10n.t("Remote Hosts")
         case .appearance:    return L10n.t("Appearance")
+        case .codedock:      return "Codedock"
+        case .tasks:         return L10n.t("Tasks")
         case .notifications: return L10n.t("Notifications")
         case .costs:         return L10n.t("Costs")
         case .general:       return L10n.t("General")
@@ -79,13 +82,15 @@ private enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .accounts:      return L10n.t("Choose which providers the notch reads.")
         case .phone:         return L10n.t("See your usage on your phone.")
-        case .deepseek:      return L10n.t("Peak and off-peak pricing for your DeepSeek spend.")
+        case .deepseek:      return L10n.t("Display options and peak/off-peak pricing for your DeepSeek spend.")
         case .ollama:        return L10n.t("Models running in Ollama on this Mac.")
         case .lmstudio:      return L10n.t("Models loaded in LM Studio on this Mac.")
         case .omlx:          return L10n.t("Models loaded in oMLX on this Mac.")
         case .customEndpoints: return L10n.t("OpenAI-compatible APIs, local runtimes and custom proxies.")
         case .remoteHosts:    return L10n.t("Claude and Codex accounts on servers you reach over SSH.")
         case .appearance:    return L10n.t("How the notch looks and where it sits.")
+        case .codedock:      return L10n.t("A pill beside the Dock that talks to your Claude Code sessions.")
+        case .tasks:         return L10n.t("The day's tasks on a ring, and a focus timer.")
         case .notifications: return L10n.t("What Codenotch tells you, and when.")
         case .costs:         return L10n.t("What each project spent of each login’s allowance.")
         case .codeSwitch:    return L10n.t("Linked providers, quotas and activity.")
@@ -105,6 +110,8 @@ private enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .customEndpoints: return "network"
         case .remoteHosts:    return "server.rack"
         case .appearance:    return "paintbrush.fill"
+        case .codedock:      return "dock.rectangle"
+        case .tasks:         return "checklist"
         case .notifications: return "bell.badge.fill"
         case .costs:         return "chart.bar.fill"
         case .general:       return "gearshape.fill"
@@ -126,6 +133,8 @@ private enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .customEndpoints: return .indigo
         case .remoteHosts:    return .orange
         case .appearance:    return .indigo
+        case .codedock:      return .orange
+        case .tasks:         return .purple
         case .notifications: return .red
         case .costs:         return .mint
         case .general:       return .gray
@@ -434,6 +443,8 @@ struct SettingsView: View {
     /// Whether Accounts shows its provider panes. Remembered, so someone who
     /// folds the group away finds it folded next time.
     @AppStorage("settingsAccountsExpanded") private var accountsExpanded = true
+    @State private var newProfileFamily: ProfileFamily = .claude
+    @State private var newProfileSlug = ""
     @Namespace private var selectionSpace
     /// The provider being dragged right now.
     ///
@@ -486,6 +497,7 @@ struct SettingsView: View {
     var previewResetAlert: (() -> Void)? = nil
     var previewSessionLimitAlert: (() -> Void)? = nil
     var previewWeeklyLimitAlert: (() -> Void)? = nil
+    var rescanProfiles: (() -> Void)? = nil
 
     var body: some View {
         // A plain HStack rather than `NavigationSplitView`: the sidebar here
@@ -762,6 +774,8 @@ struct SettingsView: View {
         case .remoteHosts:
             RemoteHostsSettingsView(preferences: preferences)
         case .appearance:    appearancePane
+        case .codedock:      codedockPane
+        case .tasks:         TaskSettingsPane()
         case .notifications: notificationsPane
         case .costs:         CostSettingsPane()
         case .general:       generalPane
@@ -780,6 +794,7 @@ struct SettingsView: View {
             }
             if let catalog, let usageStore {
                 QueryManagementView(catalog: catalog, store: usageStore, preferences: preferences)
+                additionalAccounts
                 Section(L10n.t("Local models")) {
                     ForEach(usageStore.localModelSummaries) { account in
                         AccountRow(provider: account, preferences: preferences,
@@ -792,6 +807,7 @@ struct SettingsView: View {
                 }
                 ForEach(accounts.filter {
                     $0.id == "gemini" || $0.id == "ollama"
+                        || (["mistral", "venice"].contains($0.id) && preferences.isConnected($0.id))
                         || catalog.automaticEntryIDs(for: "minimax").contains($0.id)
                 }) { account in
                     Section(account.name) {
@@ -899,6 +915,62 @@ struct SettingsView: View {
     // where it turns up. Split across several it read as unrelated settings,
     // and "Where Codenotch appears" was a header long enough to look like a
     // warning.
+    /// Codedock: the pill beside the Dock. Its switch, and the two things it
+    /// needs from macOS and the editor to do its job, said plainly.
+    private var codedockPane: some View {
+        Form {
+            Section {
+                Toggle(L10n.t("Show Codedock beside the Dock"), isOn: $preferences.codedockEnabled)
+                Text(L10n.t("A pill next to the Dock with the ring of the Claude session you are talking to, what it is doing, and a line to send it a message. Click its repository to step to the next session; the arrow lists them all."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if preferences.codedockEnabled {
+                Section(L10n.t("Colour")) {
+                    Picker(L10n.t("Look"), selection: $preferences.codedockLook) {
+                        ForEach(DockTheme.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(L10n.t("Match the Dock uses the Dock's own frosted glass. Flat White and Flat Black are solid, with text to match."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section(L10n.t("Position")) {
+                    Picker(L10n.t("Beside the Dock"), selection: $preferences.codedockOnLeft) {
+                        Text(L10n.t("Left")).tag(true)
+                        Text(L10n.t("Right")).tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    Text(L10n.t("It moves to the other side when there is no room."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section(L10n.t("What it needs")) {
+                    LabeledContent(L10n.t("Accessibility")) {
+                        if AXIsProcessTrusted() {
+                            Text(L10n.t("Allowed")).foregroundStyle(.secondary)
+                        } else {
+                            Button(L10n.t("Allow…")) {
+                                let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                                _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+                            }
+                        }
+                    }
+                    Text(L10n.t("To sit level with the Dock's icons, and to type into terminals other than Terminal and iTerm2."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(L10n.t("Sessions in VS Code, Cursor or Windsurf are reached through a small extension Codenotch installs there the first time you send to one. Reload the editor's window once after that."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
     private var appearancePane: some View {
         Form {
             Section("Notch") {
@@ -983,6 +1055,12 @@ struct SettingsView: View {
                     Toggle(L10n.t("Dashed weekly ring"), isOn: $preferences.weeklyRingDashed)
                 }
 
+                Toggle(L10n.t("Ring shows the fullest limit"), isOn: $preferences.fullestLimitHeadline)
+                Text(L10n.t("The main ring shows whichever of a provider's session, weekly and monthly limits is fullest, so a spent week or month reads 100% while the five-hour window is empty. Applies to accounts on this Mac only. Alerts and the menu bar are unchanged, and Claude's daily pace ring still leads where it is on."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 Toggle(L10n.t("Claude daily pace ring"), isOn: $preferences.claudeDailyPaceRing)
                 Text(preferences.independentInnerRing
                     ? (preferences.dailyEstimateRingEnabled
@@ -1021,6 +1099,15 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if preferences.notchVisibility == .onHover {
+                    Toggle(L10n.t("Keep open while a session is active"),
+                           isOn: $preferences.keepOpenWhileSessionActive)
+                    Text(L10n.t("The notch stays open while any session is working or waiting on you, and goes back to opening on hover once none is."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 NotchTriggerHeightRow(value: $preferences.notchTriggerHeight)
                 Text("Only when attached to the hardware notch. Positive values extend downward; negative values shrink upward.")
@@ -1147,6 +1234,16 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Picker(L10n.t("Font size"), selection: $preferences.fontSizeOption) {
+                    ForEach(FontSizeOption.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+
+                Text(preferences.fontSizeOption.explanation)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -1821,8 +1918,60 @@ struct SettingsView: View {
     }
 
     private func refreshVisibleState() {
+        rescanProfiles?()
         accounts = providers()
         displays = DisplayOption.connected
+    }
+
+    /// 本机多账号：新增独立配置目录，或重新扫描主目录中已有的账号。
+    private var additionalAccounts: some View {
+        Section(L10n.t("Additional Accounts")) {
+            HStack(spacing: 8) {
+                Picker(L10n.t("Provider"), selection: $newProfileFamily) {
+                    ForEach(ProfileFamily.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(width: 150)
+                TextField(L10n.t("Profile name (e.g. work, personal)"), text: $newProfileSlug)
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .frame(maxWidth: 240)
+                    .onSubmit { addConfiguredProfile() }
+                Button(L10n.t("Add Account")) { addConfiguredProfile() }
+                    .disabled(normalizedNewSlug == nil)
+                Spacer(minLength: 4)
+                Button {
+                    rescanProfiles?()
+                    accounts = providers()
+                } label: {
+                    Label(L10n.t("Rescan"), systemImage: "arrow.clockwise")
+                }
+                .help(L10n.t("Scan your home directory for new profile folders without restarting Codenotch."))
+            }
+            Text(addProfileHint)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var normalizedNewSlug: String? {
+        newProfileFamily.normalizeSlug(newProfileSlug)
+    }
+
+    private var addProfileHint: String {
+        let slug = normalizedNewSlug ?? "work"
+        let path = newProfileFamily.displayPath(forSlug: slug)
+        let name = newProfileFamily.displayName(forSlug: slug)
+        return L10n.t("Creates \(path) and adds \(name) above. Open its account source from the row's menu to sign in; no restart is needed.")
+    }
+
+    private func addConfiguredProfile() {
+        guard preferences.addProfile(family: newProfileFamily, slug: newProfileSlug) != nil else { return }
+        newProfileSlug = ""
+        rescanProfiles?()
+        accounts = providers()
     }
 
     private var displayExplanation: String {
@@ -2562,6 +2711,12 @@ private struct AccountRow: View {
                 .onChange(of: preferences.antigravityHeadlineModel) { _ in
                     refresh(provider.id)
                 }
+
+                Toggle(L10n.t("Show the other models"), isOn: $preferences.showAntigravityOtherModels)
+                    .help(L10n.t("Off lists only the model data chosen above in the hover card."))
+                    .onChange(of: preferences.showAntigravityOtherModels) { _ in
+                        refresh(provider.id)
+                    }
             }
 
             // Google publishes no limit for a bare API key, so the ring fills
@@ -2631,7 +2786,83 @@ private struct AccountRow: View {
             if provider.id == "krea" {
                 kreaKeyEntry
             }
+            if provider.id == "mistral" {
+                mistralKeyEntry
+            }
+            if provider.id == "venice" {
+                veniceKeyEntry
+            }
         }
+    }
+
+    /// The API key input for Mistral. Stored in the keychain on Save, then a
+    /// refresh is triggered so the ring picks up the new credential without a relaunch.
+    @State private var mistralKey = ""
+    @State private var mistralKeySaved = false
+
+    private var mistralKeyEntry: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.t("Mistral API key"))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                SecureField(L10n.t("Paste your key"), text: $mistralKey)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .frame(maxWidth: 260)
+                Button(L10n.t("Save")) {
+                    guard !mistralKey.isEmpty else { return }
+                    MistralCredentials.storeSettingsToken(mistralKey)
+                    mistralKey = ""
+                    mistralKeySaved = true
+                    _ = signIn(provider.id)
+                }
+                .disabled(mistralKey.isEmpty)
+                if mistralKeySaved {
+                    Text(L10n.t("Saved"))
+                        .foregroundStyle(.green)
+                }
+            }
+            Text(L10n.t("Paste an API key from Mistral Console. Not needed with MISTRAL_API_KEY exported or configured in ~/.vibe/.env. Stored in your login keychain."))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 2)
+    }
+
+    /// The API key input for Venice. Stored in the keychain on Save, then a
+    /// refresh is triggered so the ring picks up the key without a relaunch.
+    @State private var veniceKey = ""
+    @State private var veniceKeySaved = false
+
+    private var veniceKeyEntry: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.t("Venice API key"))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                SecureField(L10n.t("Paste your key"), text: $veniceKey)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .frame(maxWidth: 260)
+                Button(L10n.t("Save")) {
+                    guard !veniceKey.isEmpty else { return }
+                    VeniceCredentials.storeAPIKey(veniceKey)
+                    veniceKey = ""
+                    veniceKeySaved = true
+                    _ = signIn(provider.id)
+                }
+                .disabled(veniceKey.isEmpty)
+                if veniceKeySaved {
+                    Text(L10n.t("Saved"))
+                        .foregroundStyle(.green)
+                }
+            }
+            Text(L10n.t("Create a key at venice.ai › Settings › API. Not needed with VENICE_API_KEY exported. Stored in your login keychain."))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 2)
     }
 
     private var manualProviderSettings: some View {

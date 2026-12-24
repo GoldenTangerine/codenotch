@@ -167,6 +167,12 @@ final class NotchWindowController {
     private var expandedPreviewWork: DispatchWorkItem?
     /// The standing visibility choice, so a peek never overrides Hidden.
     private var visibility: NotchVisibility = .onHover
+    /// Set by the fleet: "Keep open while a session is active" is on and some
+    /// session is busy or waiting. Kept apart from `isPinned` so a session
+    /// ending never undoes a "Keep open" made by hand.
+    private var sessionActive = false
+    /// Only "Show on hover" honours it; the other two modes already decide.
+    private var holdsForSession: Bool { sessionActive && visibility == .onHover }
     /// Whether we have pushed the pointing hand onto the cursor stack.
     private(set) var isPointing = false
     /// Option-drag moves the whole notch under the pointer. Hovering rings
@@ -278,7 +284,7 @@ final class NotchWindowController {
                 }
             }
             foldForFullScreen()
-        } else if (model.isAlwaysOn || model.isPinned) && !model.isExpanded {
+        } else if (model.isAlwaysOn || model.isPinned || holdsForSession) && !model.isExpanded {
             withAnimation(NotchMotion.unfold) {
                 model.isExpanded = true
             }
@@ -353,6 +359,49 @@ final class NotchWindowController {
                 self.finishPositionEditing(commit: false, restoreFocus: false)
             }
             .store(in: &cancellables)
+        // The keyboard going elsewhere (a click in another app) ends any
+        // typing in the card, whatever the field's focus state last said.
+        NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)
+            .sink { [weak self] note in
+                MainActor.assumeIsolated {
+                    guard let self, let panel = self.panel, (note.object as? NSWindow) === panel else { return }
+                    if TodoStore.shared.editing { TodoStore.shared.editing = false }
+                }
+            }
+            .store(in: &cancellables)
+
+        // While a tasks field is being typed in the card holds still; once it
+        // is done the pointer decides again, and the keyboard goes back.
+        TodoStore.shared.$editing
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] editing in
+                MainActor.assumeIsolated {
+                    guard let self, !editing else { return }
+                    self.panel?.makeFirstResponder(nil)
+                    self.cursorMoved()
+                }
+            }
+            .store(in: &cancellables)
+
+        // The tasks card changes shape on its own: "@" opens a list of
+        // projects under the field, a tab has more rows, a focus block starts
+        // or stops. None of that goes through the snapshots, so the panel is
+        // re-measured here and the view told to draw again.
+        Publishers.Merge4(
+            TodoStore.shared.$layoutTick.map { _ in () }.eraseToAnyPublisher(),
+            TodoStore.shared.$tab.map { _ in () }.eraseToAnyPublisher(),
+            FocusStore.shared.$taskID.map { _ in () }.eraseToAnyPublisher(),
+            FocusStore.shared.$isRunning.map { _ in () }.eraseToAnyPublisher())
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.model.objectWillChange.send()
+                self.relocate()
+                self.updateInteractiveRects()
+            }
+            .store(in: &cancellables)
+
         NSWorkspace.shared.notificationCenter.publisher(
             for: NSWorkspace.activeSpaceDidChangeNotification
         )
@@ -635,6 +684,7 @@ final class NotchWindowController {
             let hosting = NotchHostingView(rootView: NotchRootView(model: model))
             panel.contextMenuProvider = { [weak self] in self?.contextMenu() }
             panel.onClick = { [weak self] point in self?.handleClick(at: point) }
+            panel.onDoubleClick = { [weak self] point in self?.handleDoubleClick(at: point) }
             panel.onPointerEvent = { [weak self] in self?.cursorMoved() }
             panel.onDragStart = { [weak self] in self?.beginOptionDrag() }
             panel.onControlMouseDown = { [weak self] in self?.handleControlClick(at: $0) ?? false }
@@ -1020,6 +1070,16 @@ final class NotchWindowController {
         guard !model.isEditingPosition else { cancelPendingUnfold(); updateInteractiveRects(); return }
         guard let panel, !isOptionDragging, visibility != .hidden else { cancelPendingUnfold(); return }
         let local = localCursor(in: panel.frame)
+        // Typing in the tasks card: the pointer's wanderings do not fold it.
+        // Reaching for another ring ends the typing and opens that card.
+        if TodoStore.shared.editing, panel.isKeyWindow {
+            let onOtherRing = model.isExpanded && cellIndex(at: local).map { index in
+                model.snapshots.indices.contains(index) && !model.snapshots[index].isTasks
+            } == true
+            guard onOtherRing else { return }
+            panel.makeFirstResponder(nil)
+            TodoStore.shared.editing = false
+        }
         let overTooltip = model.hoveredIndex
             .flatMap(tooltipRect(index:))
             .map { model.isExpanded && $0.contains(local) } ?? false
@@ -1072,6 +1132,8 @@ final class NotchWindowController {
                 || overHandle || overMove
         )
 
+        panel.allowsKeyboard = model.isExpanded
+            && target.map { model.snapshots.indices.contains($0) && model.snapshots[$0].isTasks } == true
         if let target {
             clearHoverWork?.cancel()
             clearHoverWork = nil
@@ -1118,7 +1180,7 @@ final class NotchWindowController {
         if model.updatePrompt != nil { return }
         if isEditingGeometry && visibility != .hidden { return }
         if let peekUntil, peekUntil > Date() { return }
-        guard model.isExpanded, foldWork == nil, !model.isPinned else { return }
+        guard model.isExpanded, foldWork == nil, !model.isPinned, !holdsForSession else { return }
         // Pinned is settled above; what is left to decide is whether "Always
         // show" holds it, and only a frontmost full-screen app overrules that.
         let ignoresAlwaysOn = model.staysOpen && ignoreAlwaysOn()
@@ -1127,7 +1189,7 @@ final class NotchWindowController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.foldWork = nil
-                let stillHoldsOpen = ignoresAlwaysOn ? self.model.isPinned : self.model.staysOpen
+                let stillHoldsOpen = (ignoresAlwaysOn ? self.model.isPinned : self.model.staysOpen) || self.holdsForSession
                 guard !stillHoldsOpen else { return }
                 withAnimation(NotchMotion.unfold) {
                     self.model.isExpanded = false
@@ -1189,6 +1251,20 @@ final class NotchWindowController {
             return true
         }
         return false
+    }
+
+    /// Two clicks on the Tasks ring open the list in the app that owns it.
+    func handleDoubleClick(at locationInWindow: CGPoint) {
+        guard let panel, model.isExpanded else { return }
+        let local = CGPoint(x: locationInWindow.x, y: panel.frame.height - locationInWindow.y)
+        guard !model.isEditingPosition,
+              let index = cellIndex(at: local),
+              model.snapshots.indices.contains(index),
+              model.snapshots[index].isTasks else {
+            // 其他位置的第二次点击仍按普通单击处理，保持原有的刷新与固定行为。
+            return handleClick(at: locationInWindow)
+        }
+        Tasks.open()
     }
 
     /// A click on a ring refetches that provider; a click anywhere else on the
@@ -1621,8 +1697,9 @@ final class NotchWindowController {
             // Fold now rather than waiting for the pointer to leave: it may
             // already be somewhere else, in which case nothing would arrive to
             // close it and "on hover" would look exactly like "always show".
+            // An active session, with its setting on, is the one exception.
             withAnimation(NotchMotion.unfold) {
-                model.isExpanded = false
+                model.isExpanded = holdsForSession
                 model.hoveredIndex = nil
             }
         case .hidden:
@@ -1635,6 +1712,23 @@ final class NotchWindowController {
             panel?.orderOut(nil)
         }
         setPointing(false)
+        updateInteractiveRects()
+    }
+
+    /// Opens the notch when a session becomes active, and lets the hover fold
+    /// close it once none is. A no-op outside "Show on hover".
+    func apply(sessionActive active: Bool) {
+        guard active != sessionActive else { return }
+        sessionActive = active
+        guard visibility == .onHover else { return }
+        if active {
+            // Same path that restores "Always show": opens unless a
+            // full-screen app or overlapping window says otherwise.
+            handleActiveSpaceOrAppChange()
+        } else {
+            // Scheduled, not immediate: honours the pointer, a pin and a peek.
+            setExpanded(false)
+        }
         updateInteractiveRects()
     }
 
@@ -2111,7 +2205,7 @@ final class NotchWindowController {
         hoveredIndex != nil
     }
 
-    private func contextMenu() -> NSMenu {
+    func contextMenu() -> NSMenu {
         Log.usage.debug("context menu opened")
         let menu = NSMenu()
         // AppKit otherwise decides enablement itself and overrules the line
@@ -2164,6 +2258,14 @@ final class NotchWindowController {
         }
 
         menu.addItem(.separator())
+        // Only with the Tasks ring in the notch: it is off by default, and a
+        // focus timer is nothing to anyone who has not turned it on.
+        if model.snapshots.contains(where: \.isTasks) {
+            let focus = NSMenuItem(title: L10n.t("Focus…"), action: #selector(TasksMenuActions.openFocus(_:)), keyEquivalent: "")
+            focus.target = TasksMenuActions.shared
+            focus.isEnabled = true
+            menu.addItem(focus)
+        }
         menu.addItem(
             withTitle: L10n.t("Quit Codenotch"),
             action: #selector(NSApplication.terminate(_:)),

@@ -14,7 +14,7 @@ import Foundation
 /// sessions nor keep usage refreshes in the fast, busy cadence.
 @MainActor
 final class ActivityCoordinator {
-    private let monitors: [String: any AgentActivityMonitor]
+    private var monitors: [String: any AgentActivityMonitor]
     private let onSessions: (String, [AgentSession]) -> Void
     private var subscriptions: [String: AnyCancellable] = [:]
     private(set) var activeIDs: Set<String> = []
@@ -68,6 +68,26 @@ final class ActivityCoordinator {
                 }
             monitor.start()
         }
+    }
+
+    /// Synchronizes the monitor table when profiles are added or removed at
+    /// runtime without interrupting monitors that are already running.
+    func syncMonitors(_ updated: [String: any AgentActivityMonitor]) {
+        let wanted = activeIDs
+        let removedOrReplaced = monitors.keys.filter { id in
+            guard let next = updated[id], let current = monitors[id] else { return true }
+            return (current as AnyObject) !== (next as AnyObject)
+        }
+        for id in removedOrReplaced {
+            if activeIDs.remove(id) != nil {
+                subscriptions.removeValue(forKey: id)?.cancel()
+                monitors[id]?.stop()
+                // 同 ID 的替换监听会很快发布新状态；删除的账号要立即清空会话。
+                if updated[id] == nil { onSessions(id, []) }
+            }
+        }
+        monitors = updated
+        setEnabled(wanted)
     }
 
     func stop() { setEnabled([]) }

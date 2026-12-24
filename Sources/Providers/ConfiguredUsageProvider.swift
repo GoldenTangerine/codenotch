@@ -41,6 +41,8 @@ final class ConfiguredUsageProvider: UsageProvider {
                               "grok": "credits", "opencode": "rolling"][ManualNativeQuery.kind(entry.nativeID)]
         let defaultHeadline = entry.usesLocalAccount ? snapshot.headlineID ?? nativeHeadline ?? snapshot.windows.first?.id
             : entry.template == .native ? nativeHeadline ?? snapshot.windows.first?.id : snapshot.windows.first?.id
+        // 任务环的图标随专注计时变化，由来源决定。
+        let glyph = entry.usesLocalAccount && entry.nativeID == TasksProvider.providerID ? snapshot.glyph : glyph
         var result = ProviderSnapshot(id: id, displayName: displayName, glyph: glyph, fidelity: snapshot.fidelity,
             status: snapshot.status, windows: snapshot.windows,
             headlineID: entry.headlineID ?? defaultHeadline, weeklyID: snapshot.weeklyID,
@@ -55,6 +57,8 @@ final class ConfiguredUsageProvider: UsageProvider {
             plan: snapshot.plan, resetCredits: snapshot.resetCredits, usageDetail: snapshot.usageDetail)
         result.nativeProviderID = entry.usesLocalAccount || entry.template == .native ? entry.nativeID : nil
         if entry.usesLocalAccount && snapshot.kind == .localRuntime { result.icon = nil }
+        if entry.usesLocalAccount, entry.nativeID == TasksProvider.providerID,
+           entry.icon == ProviderIcon(value: ProviderGlyph.tasks.rawValue) { result.icon = nil }
         return result
     }
 

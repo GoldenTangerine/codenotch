@@ -34,6 +34,19 @@ pub struct TraySlot {
     pub provider: String,
 }
 
+/// The providers the user has switched on, out of those with something to report, in `present`'s
+/// order: the notch's own rule (`providers()` in notch.html), so the tray menu and the notch never
+/// disagree. An empty choice means every provider, and so does a choice that matches none of
+/// `present`, rather than a menu with nothing in it.
+pub fn shown_providers<'a>(present: &[&'a str], slots: &[TraySlot]) -> Vec<&'a str> {
+    let picked: Vec<&str> = present
+        .iter()
+        .copied()
+        .filter(|id| slots.iter().any(|s| s.provider == *id))
+        .collect();
+    if picked.is_empty() { present.to_vec() } else { picked }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClaudeProfileConfig {
     pub id: String,
@@ -137,6 +150,8 @@ pub struct Config {
     /// The model family that choice looks at, as the Mac app's "Model data": "gemini" or "3p"
     #[serde(default = "default_antigravity_model")]
     pub antigravity_model: String,
+    #[serde(default = "default_deepseek_display")]
+    pub deepseek_display: String,
     #[serde(default)]
     pub glm_notch_fixed: bool,
     #[serde(default)]
@@ -153,6 +168,9 @@ pub struct Config {
     /// Add Mistral to a previously saved notch selection once when a credential is present.
     #[serde(default)]
     pub mistral_notch_fixed: bool,
+    /// Add WorkBuddy to a previously saved notch selection once, when its session store is present.
+    #[serde(default)]
+    pub workbuddy_notch_fixed: bool,
     /// false = the pill is kept off the screen edge entirely; the tray icon is then the only way in
     #[serde(default = "yes")]
     pub notch_visible: bool,
@@ -195,7 +213,18 @@ pub struct Config {
     /// Mac's usage pace setting. Off by default, as on the Mac.
     #[serde(default)]
     pub show_usage_pace: bool,
-    /// Require X-Codenotch-Token on /event requests (defense-in-depth, #165)
+    #[serde(default = "default_antialias")]
+    pub antialias: String,
+    #[serde(default = "default_antialias_border")]
+    pub antialias_border: String,
+    #[serde(default = "default_antialias_internal")]
+    pub antialias_internal: String,
+    #[serde(default = "default_border_thickness")]
+    pub border_thickness: f64,
+    #[serde(default = "default_border_color")]
+    pub border_color: String,
+    #[serde(default = "default_border_opacity")]
+    pub border_opacity: f64,
     #[serde(default = "yes")]
     pub require_event_token: bool,
 }
@@ -327,6 +356,72 @@ fn default_antigravity_limit() -> String {
 fn default_antigravity_model() -> String {
     "gemini".into()
 }
+pub fn default_deepseek_display() -> String {
+    "remaining".into()
+}
+pub fn deepseek_display_or_default(value: &str) -> String {
+    match value {
+        "spent" | "remaining" | "compact" => value.to_string(),
+        _ => default_deepseek_display(),
+    }
+}
+
+pub fn default_antialias() -> String {
+    "ssaa".into()
+}
+#[allow(dead_code)]
+pub fn antialias_or_default(value: &str) -> String {
+    antialias_border_or_default(value)
+}
+pub fn default_antialias_border() -> String {
+    "ssaa".into()
+}
+pub fn antialias_border_or_default(value: &str) -> String {
+    match value {
+        "off" | "subpixel" | "vector" | "ssaa" | "ssaa8x" | "ultra" => value.to_string(),
+        _ => default_antialias_border(),
+    }
+}
+pub fn default_antialias_internal() -> String {
+    "ssaa".into()
+}
+pub fn antialias_internal_or_default(value: &str) -> String {
+    match value {
+        "off" | "subpixel" | "ssaa" | "ssaa8x" | "ultra" => value.to_string(),
+        _ => default_antialias_internal(),
+    }
+}
+pub fn default_border_thickness() -> f64 {
+    2.5
+}
+pub fn clamp_border_thickness(value: f64) -> f64 {
+    if value.is_finite() {
+        (value.clamp(0.0, 3.0) * 20.0).round() / 20.0
+    } else {
+        default_border_thickness()
+    }
+}
+pub fn default_border_color() -> String {
+    "#ffffff".into()
+}
+pub fn border_color_or_default(value: &str) -> String {
+    let s = value.trim();
+    if s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+        s.to_lowercase()
+    } else {
+        default_border_color()
+    }
+}
+pub fn default_border_opacity() -> f64 {
+    0.15
+}
+pub fn clamp_border_opacity(value: f64) -> f64 {
+    if value.is_finite() {
+        (value.clamp(0.0, 1.0) * 100.0).round() / 100.0
+    } else {
+        default_border_opacity()
+    }
+}
 fn default_tray_mode() -> String {
     "numbers".into()
 }
@@ -370,12 +465,14 @@ impl Default for Config {
             notch_slots: Vec::new(),     // filled in by load(), from notch_providers
             antigravity_limit: default_antigravity_limit(),
             antigravity_model: default_antigravity_model(),
+            deepseek_display: default_deepseek_display(),
             glm_notch_fixed: true,
             opencode_notch_fixed: true,
             commandcode_notch_fixed: true,
             copilot_notch_fixed: true,
             qoder_notch_fixed: true,
             mistral_notch_fixed: true,
+            workbuddy_notch_fixed: true,
             notch_visible: true,
             notch_on_hover: true,
             tray_visible: true,
@@ -387,6 +484,12 @@ impl Default for Config {
             fold_for_full_screen: true,
             notch_shows_remaining: false,
             show_usage_pace: false,
+            antialias: default_antialias(),
+            antialias_border: default_antialias_border(),
+            antialias_internal: default_antialias_internal(),
+            border_thickness: default_border_thickness(),
+            border_color: default_border_color(),
+            border_opacity: default_border_opacity(),
             require_event_token: true,
         }
     }
@@ -478,6 +581,8 @@ pub fn load() -> Config {
     migrate_qoder_notch(&mut cfg, &raw);
     // And for Mistral, only when a credential is already present.
     migrate_mistral_notch(&mut cfg, &raw);
+    // And for WorkBuddy, only when it has already run on this account.
+    migrate_workbuddy_notch(&mut cfg, &raw);
 
     // Both hidden would leave the app unreachable: no pill, no tray icon, no way to open settings.
     if !cfg.notch_visible && !cfg.tray_visible {
@@ -493,6 +598,25 @@ pub fn load() -> Config {
     // Mac's own init does: critical first, then watch below it.
     cfg.critical_limit = cfg.critical_limit.clamp(0.02, 1.0);
     cfg.watch_limit = clamp_watch_limit(cfg.watch_limit, cfg.critical_limit);
+    let has_split_aa = raw
+        .as_deref()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .is_some_and(|v| v.get("antialias_border").is_some());
+    if !has_split_aa && cfg.antialias != default_antialias() {
+        cfg.antialias_border = cfg.antialias.clone();
+        cfg.antialias_internal = match cfg.antialias.as_str() {
+            "ultra" => "ultra".into(),
+            "ssaa8x" => "ssaa8x".into(),
+            "ssaa" => "ssaa".into(),
+            "vector" | "subpixel" => "subpixel".into(),
+            _ => default_antialias_internal(),
+        };
+    }
+    cfg.antialias_border = antialias_border_or_default(&cfg.antialias_border);
+    cfg.antialias_internal = antialias_internal_or_default(&cfg.antialias_internal);
+    cfg.border_thickness = clamp_border_thickness(cfg.border_thickness);
+    cfg.border_color = border_color_or_default(&cfg.border_color);
+    cfg.border_opacity = clamp_border_opacity(cfg.border_opacity);
     cfg
 }
 
@@ -570,6 +694,23 @@ fn migrate_qoder_notch(cfg: &mut Config, raw: &Option<String>) {
     cfg.qoder_notch_fixed = true;
 }
 
+fn migrate_workbuddy_notch(cfg: &mut Config, raw: &Option<String>) {
+    let predates = raw
+        .as_deref()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .is_some_and(|v| v.get("workbuddy_notch_fixed").is_none());
+    if !predates {
+        return;
+    }
+    if crate::workbuddy::present()
+        && !cfg.notch_slots.is_empty()
+        && !cfg.notch_slots.iter().any(|s| s.provider == "workbuddy")
+    {
+        cfg.notch_slots.push(TraySlot { provider: "workbuddy".into() });
+    }
+    cfg.workbuddy_notch_fixed = true;
+}
+
 fn migrate_mistral_notch(cfg: &mut Config, raw: &Option<String>) {
     let predates = raw
         .as_deref()
@@ -597,15 +738,62 @@ pub fn save_checked(cfg: &Config) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|_| "Unable to create the settings folder".to_string())?;
     }
     let txt = serde_json::to_string_pretty(cfg).map_err(|_| "Unable to serialize settings".to_string())?;
-    std::fs::write(path, txt).map_err(|_| "Unable to save settings".to_string())
+    write_atomic(&path, txt.as_bytes()).map_err(|_| "Unable to save settings".to_string())
+}
+
+/// Hooks read this file during startup and settings changes. Never expose a truncated JSON file.
+fn write_atomic(path: &std::path::Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let temporary = path.with_extension(format!("{}.{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+    let result = (|| {
+        file.write_all(contents)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        carry_shared_position, clamp_critical_limit, clamp_watch_limit, color_transition_or_step,
-        keep_open_on_upgrade, snap_scale, theme_or_system, weekly_ring_or_off, without_bom, Config,
+        antialias_border_or_default, antialias_internal_or_default, carry_shared_position, clamp_critical_limit,
+        clamp_watch_limit, color_transition_or_step, keep_open_on_upgrade, snap_scale, theme_or_system,
+        weekly_ring_or_off, without_bom, Config, shown_providers, TraySlot,
     };
+
+    #[test]
+    fn the_menu_lists_only_the_providers_switched_on() {
+        let slots = |ids: &[&str]| ids.iter().map(|p| TraySlot { provider: p.to_string() }).collect::<Vec<_>>();
+        // The reported case: Claude, Codex and Antigravity on; z.ai, OpenCode, Cursor and Copilot
+        // still have a snapshot (signed out, or a reading) and used to be listed regardless
+        let present = ["claude", "codex", "glm", "opencode", "cursor", "copilot", "gemini"];
+        assert_eq!(shown_providers(&present, &slots(&["claude", "codex", "gemini"])), ["claude", "codex", "gemini"]);
+        // Kept in the menu's own order, not the choice's
+        assert_eq!(shown_providers(&present, &slots(&["gemini", "claude"])), ["claude", "gemini"]);
+        // No choice means everything, and so does a choice that matches nothing present
+        assert_eq!(shown_providers(&present, &[]), present);
+        assert_eq!(shown_providers(&["claude", "codex"], &slots(&["qoder"])), ["claude", "codex"]);
+    }
+
+    #[test]
+    fn atomic_save_replaces_existing_json_and_leaves_no_temporary_file() {
+        let dir = std::env::temp_dir().join(format!("codenotch-config-{}-{:?}", std::process::id(), std::thread::current().id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        super::write_atomic(&path, br#"{"port":48666}"#).unwrap();
+        super::write_atomic(&path, br#"{"port":39666}"#).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"port":39666}"#);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn reset_switches_default_on_and_round_trip_without_changing_other_settings() {
@@ -792,5 +980,20 @@ mod tests {
         assert_eq!(cfg.along("right"), 1.0);
         cfg.set_along("left", -1.0);
         assert_eq!(cfg.along("left"), 0.0);
+    }
+
+    #[test]
+    fn antialias_options_include_ssaa8x_and_ultra() {
+        assert_eq!(antialias_border_or_default("ssaa8x"), "ssaa8x");
+        assert_eq!(antialias_border_or_default("ultra"), "ultra");
+        assert_eq!(antialias_border_or_default("invalid"), "ssaa");
+        assert_eq!(antialias_internal_or_default("ssaa8x"), "ssaa8x");
+        assert_eq!(antialias_internal_or_default("ultra"), "ultra");
+        assert_eq!(antialias_internal_or_default("vector"), "ssaa");
+        let def = Config::default();
+        assert_eq!(def.antialias_border, "ssaa");
+        assert_eq!(def.antialias_internal, "ssaa");
+        assert!((def.border_thickness - 2.5).abs() < 1e-6);
+        assert!((def.border_opacity - 0.15).abs() < 1e-6);
     }
 }

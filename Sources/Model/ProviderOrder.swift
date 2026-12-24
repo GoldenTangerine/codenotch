@@ -78,13 +78,18 @@ enum ProviderOrder {
     /// 刘海显示用：只对本机账号执行隐藏和自动排序，联动环与会话入口保持原位。
     /// 排序后的本机账号依次填回原本属于本机账号的位置。
     static func arrangingLocal(_ snapshots: [ProviderSnapshot], hiding hidden: Set<String>,
-                               order: RingOrder, now: Date = Date()) -> [ProviderSnapshot] {
+                               order: RingOrder, leadingFullest: Bool = false,
+                               now: Date = Date()) -> [ProviderSnapshot] {
         let order = order.canonical
-        guard order != .manual || !hidden.isEmpty else { return snapshots }
+        guard order != .manual || !hidden.isEmpty || leadingFullest else { return snapshots }
         func isLocal(_ snapshot: ProviderSnapshot) -> Bool {
             snapshot.linked == nil && !snapshot.id.hasPrefix("activity:")
         }
         var local = snapshots.filter { isLocal($0) && !hidden.contains($0.id) }
+        // 每日节奏环已经替换了主读数，保持其优先；排序按替换后的主读数进行。
+        if leadingFullest {
+            local = local.map { $0.dailyPaceOriginalQuotaIDs == nil ? FullestHeadline.apply(to: $0) : $0 }
+        }
         switch order {
         case .remaining: local = byRemainingUsage(local)
         case .deficit:   local = byBurnDeficit(local, now: now)

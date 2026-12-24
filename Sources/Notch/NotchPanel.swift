@@ -26,6 +26,8 @@ final class NotchPanel: NSPanel {
     var positionEventHandler: ((NSEvent) -> Bool)?
     var onPointerEvent: (() -> Void)?
     var isEditingPosition = false
+    /// A double click on the chrome: open what the ring stands for.
+    var onDoubleClick: ((CGPoint) -> Void)?
     /// ⌥-drag on the chrome, reported as the raw pointer delta since the last
     /// event — not a cumulative offset, so the caller decides what "along the
     /// edge" means for the current one. Chosen over a plain click-and-hold
@@ -62,7 +64,11 @@ final class NotchPanel: NSPanel {
             return super.mouseDown(with: event)
         }
         guard event.modifierFlags.contains(.option), onDrag != nil else {
-            onClick?(event.locationInWindow)
+            if event.clickCount == 2, let onDoubleClick {
+                onDoubleClick(event.locationInWindow)
+            } else {
+                onClick?(event.locationInWindow)
+            }
             return
         }
         onDragStart?()
@@ -110,7 +116,10 @@ final class NotchPanel: NSPanel {
         isReleasedWhenClosed = false
     }
 
-    override var canBecomeKey: Bool { isEditingPosition }
+    /// Set while the tasks card is up: its text fields need the keyboard,
+    /// which a panel that can never be key would never hand them.
+    var allowsKeyboard = false
+    override var canBecomeKey: Bool { allowsKeyboard || isEditingPosition }
     override var canBecomeMain: Bool { false }
 
     /// Whether the panel tells AppKit it has active appearance — set only while

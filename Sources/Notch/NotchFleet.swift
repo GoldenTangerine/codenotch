@@ -34,6 +34,11 @@ final class NotchFleet {
     private(set) var scope: NotchScreenScope
     private var edge: NotchEdge
     private var visibility: NotchVisibility = .onHover
+    private var keepsOpenWhileSessionActive = false
+    /// The preference is on and any provider has a session busy or waiting on you.
+    private var sessionActive: Bool {
+        keepsOpenWhileSessionActive && sessions.values.joined().contains { $0.state == .busy || $0.state == .waiting }
+    }
 
     private var snapshots: [ProviderSnapshot] = []
     private var activitySourceIDs: [String: String]?
@@ -108,6 +113,7 @@ final class NotchFleet {
     private var notchTriggerHeight = NotchTriggerHeight.defaultValue
     private var notchHoverDelay: Double = 0
     private var busyIndicatorStyle: BusyIndicatorStyle = .arc
+    private var typographyScale: CGFloat = 1.0
     /// One choice for the whole fleet, like the edge and the size: a weekly
     /// ring on one display and not another would read as a bug.
     private var weeklyRing: WeeklyRing = .off
@@ -190,10 +196,11 @@ final class NotchFleet {
     var onFocusSession: ((pid_t) -> Void)? {
         didSet { menuModel.onFocusSession = onFocusSession }
     }
-    var signInItems: [(title: String, action: () -> Void)] = []
     /// An ⌥-drag on any one panel settled at a new offset. Persisting it is
     /// Preferences' job, same division `apply(edge:)` already keeps.
     var onReposition: ((CGFloat) -> Void)?
+    /// One "Sign in to …" item per provider that needs a browser session.
+    var signInItems: [(title: String, action: () -> Void)] = []
     /// A move handle carried a notch to another edge. Persisting it is
     /// Preferences' job, the same division `onReposition` keeps.
     var onMoveToEdge: ((NotchEdge) -> Void)?
@@ -266,6 +273,14 @@ final class NotchFleet {
         self.visibility = visibility
         for controller in controllers.values {
             controller.apply(visibility)
+        }
+    }
+
+    func apply(keepOpenWhileSessionActive: Bool) {
+        keepsOpenWhileSessionActive = keepOpenWhileSessionActive
+        let active = sessionActive
+        for controller in controllers.values {
+            controller.apply(sessionActive: active)
         }
     }
 
@@ -423,6 +438,13 @@ final class NotchFleet {
         self.busyIndicatorStyle = busyIndicatorStyle
         for controller in controllers.values {
             controller.model.busyIndicatorStyle = busyIndicatorStyle
+        }
+    }
+
+    func apply(typographyScale: CGFloat) {
+        self.typographyScale = typographyScale
+        for controller in controllers.values {
+            controller.model.typographyScale = typographyScale
         }
     }
 
@@ -659,6 +681,10 @@ final class NotchFleet {
             }
             controller.model.now = now
         }
+        let active = sessionActive
+        for controller in controllers.values {
+            controller.apply(sessionActive: active)
+        }
     }
 
     func setSessions(_ sessions: [String: [AgentSession]]) {
@@ -807,6 +833,7 @@ final class NotchFleet {
         controller.model.criticalLimit = criticalLimit
         controller.model.colorTransitionStyle = colorTransitionStyle
         controller.model.busyIndicatorStyle = busyIndicatorStyle
+        controller.model.typographyScale = typographyScale
         controller.model.weeklyRingDashed = weeklyRingDashed
         controller.model.amountRingStyle = amountRingStyle
         controller.model.showsMoveHandle = showsMoveHandle
@@ -842,6 +869,7 @@ final class NotchFleet {
         controller.model.refreshing = refreshing
         controller.model.sessions = sessions
         controller.model.now = Date()
+        controller.apply(sessionActive: sessionActive)
         controller.show()
         controller.apply(visibility)
         if isEditingGeometry { controller.previewGeometry(editing: true) }

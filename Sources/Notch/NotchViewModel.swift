@@ -107,6 +107,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     func tooltipHeight(for snapshot: ProviderSnapshot) -> CGFloat {
+        if snapshot.isTasks { return TasksCard.height() }
         if tooltipHeightMode == .full, let measured = tooltipHeights[snapshot.id] {
             return TooltipSizing.height(natural: measured, limit: fullTooltipHeightLimit)
         }
@@ -124,7 +125,8 @@ final class NotchViewModel: ObservableObject {
             hasResetCredits: snapshot.resetCredits != nil, localModelName: snapshot.localModel?.name,
             showsLocalPerformance: snapshot.showsLocalPerformance,
             localLedgerRows: snapshot.localLedgerRowCount, compactRowCount: snapshot.compactRowCount,
-            showsDeepSeekPricing: deepSeekPricingEnabled, costRows: costRows(for: snapshot))
+            showsDeepSeekPricing: deepSeekPricingEnabled, costRows: costRows(for: snapshot),
+            typographyScale: typographyScale)
         guard tooltipHeightMode == .full else { return standard }
         return TooltipSizing.height(natural: standard, limit: fullTooltipHeightLimit)
     }
@@ -505,6 +507,7 @@ final class NotchViewModel: ObservableObject {
         set { moveHandlePreferred = newValue }
     }
     @Published var busyIndicatorStyle: BusyIndicatorStyle = .arc
+    @Published var typographyScale: CGFloat = 1.0
     /// Mirrors the persisted Appearance choice so the separate notch window
     /// redraws immediately when Settings changes it.
     @Published var surfaceStyle: NotchSurfaceStyle = .glass
@@ -1152,7 +1155,8 @@ final class NotchViewModel: ObservableObject {
 
     private func contentCardHeight(sessionCap: Int) -> CGFloat {
         snapshots.map { snapshot in
-            NotchLayout.cardHeight(windowCount: snapshot.windows.count,
+            if snapshot.isTasks { return TasksCard.height() }
+            return NotchLayout.cardHeight(windowCount: snapshot.windows.count,
                 groupCount: Set(snapshot.windows.compactMap(\.group)).count,
                 moneyWindowCount: snapshot.windows.filter { $0.money != nil }.count,
                 moneyResetCount: snapshot.windows.filter { $0.money != nil && $0.resetsAt != nil }.count,
@@ -1169,7 +1173,8 @@ final class NotchViewModel: ObservableObject {
                 showsLocalPerformance: snapshot.showsLocalPerformance,
                 localLedgerRows: snapshot.localLedgerRowCount,
                 compactRowCount: snapshot.compactRowCount,
-                showsDeepSeekPricing: deepSeekPricingEnabled, costRows: costRows(for: snapshot))
+                showsDeepSeekPricing: deepSeekPricingEnabled, costRows: costRows(for: snapshot),
+                typographyScale: typographyScale)
         }.max() ?? 0
     }
 

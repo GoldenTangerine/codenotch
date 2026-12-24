@@ -94,8 +94,105 @@ final class ClaudeUsageCLITests: XCTestCase {
         XCTAssertEqual(windows[0].resetsAt, date("2026-11-06T12:00:00Z"))
     }
 
+    /// Newer Claude Code prints how far into a running window it is between
+    /// the percentage and the reset. Only the idle Fable line was read, so the
+    /// ring showed a dash with the session and the week both in use.
+    func testProgressBetweenThePercentageAndTheResetIsSkipped() throws {
+        let text = """
+        You are currently using your subscription to power your Claude Code usage
+
+        Current session: 43% used · 3h 14m of 5h · resets Dec 13 at 1:50am (Europe/Warsaw)
+        Current week (all models): 17% used · day 3 of 7 · resets Dec 17 at 9am (Europe/Warsaw)
+        Current week (Fable): 0% used · resets Dec 17 at 9am (Europe/Warsaw)
+
+        What's contributing to your usage?
+        Approximate · sessions on this machine only · shares overlap
+
+        Last 24h · 117 requests · 5 sessions
+          75%  Check which models your subagents use · share covers whole sessions, not only subagents
+        """
+
+        let windows = try ClaudeUsageCLI.parse(text, now: date("2026-12-12T23:00:00Z"))
+
+        XCTAssertEqual(windows.map(\.id), ["session", "weekly_all", "weekly_fable"])
+        XCTAssertEqual(windows[0].usedFraction!, 0.43, accuracy: 0.0001)
+        XCTAssertEqual(windows[1].usedFraction!, 0.17, accuracy: 0.0001)
+        XCTAssertEqual(windows[2].usedFraction!, 0, accuracy: 0.0001)
+        // 1:50am in Warsaw on Dec 13 is 00:50 UTC; 9am on Dec 17 is 08:00 UTC.
+        XCTAssertEqual(windows[0].resetsAt, date("2026-12-13T00:50:00Z"))
+        XCTAssertEqual(windows[1].resetsAt, date("2026-12-17T08:00:00Z"))
+        XCTAssertEqual(windows[2].resetsAt, date("2026-12-17T08:00:00Z"))
+    }
+
+    /// The progress segment without a reset after it still yields the
+    /// percentage, as a line with no reset at all always has.
+    func testProgressWithoutAResetStillReadsThePercentage() throws {
+        let windows = try ClaudeUsageCLI.parse("Current session: 43% used · 3h 14m of 5h", now: Date())
+
+        XCTAssertEqual(windows.map(\.id), ["session"])
+        XCTAssertEqual(windows[0].usedFraction!, 0.43, accuracy: 0.0001)
+        XCTAssertNil(windows[0].resetsAt)
+    }
+
     func testUnrecognisedOutputIsRefusedRatherThanGuessedAt() {
         XCTAssertThrowsError(try ClaudeUsageCLI.parse("Please run /login first", now: Date()))
+    }
+
+    /// Output with ANSI escape sequences (emitted by npm or color-enabled CLIs).
+    func testANSIEscapeCodesInOutputAreParsed() throws {
+        let text = """
+        \u{001B}[1mCurrent session:\u{001B}[0m \u{001B}[32m25%\u{001B}[39m used · resets Sep 7 at 2:59pm (Asia/Jakarta)
+        \u{001B}[1mCurrent week (all models):\u{001B}[0m 5% used · resets Sep 14 at 5:59am (Asia/Jakarta)
+        """
+
+        let windows = try ClaudeUsageCLI.parse(text, now: date("2026-09-07T06:00:00Z"))
+
+        XCTAssertEqual(windows.map(\.id), ["session", "weekly_all"])
+        XCTAssertEqual(windows[0].usedFraction!, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(windows[1].usedFraction!, 0.05, accuracy: 0.0001)
+    }
+
+    /// Limit lines where "Current" prefix is omitted, e.g. "Session: ..." or "Weekly: ...".
+    func testOutputWithoutCurrentPrefixIsParsed() throws {
+        let text = """
+        Session: 40% used · resets Sep 7 at 2:59pm (Asia/Jakarta)
+        Weekly (all models): 8% used · resets Sep 14 at 5:59am (Asia/Jakarta)
+        """
+
+        let windows = try ClaudeUsageCLI.parse(text, now: date("2026-09-07T06:00:00Z"))
+
+        XCTAssertEqual(windows.map(\.id), ["session", "weekly_all"])
+        XCTAssertEqual(windows[0].usedFraction!, 0.40, accuracy: 0.0001)
+        XCTAssertEqual(windows[1].usedFraction!, 0.08, accuracy: 0.0001)
+    }
+
+    /// Alternative separators (bullets, dashes, "resets at").
+    func testAlternativeSeparatorsAndDatePrefixes() throws {
+        let text = "Session: 50% used • resets at Sep 7 at 3pm (Asia/Jakarta)"
+
+        let windows = try ClaudeUsageCLI.parse(text, now: date("2026-09-07T06:00:00Z"))
+
+        XCTAssertEqual(windows.count, 1)
+        XCTAssertEqual(windows[0].usedFraction!, 0.50, accuracy: 0.0001)
+        XCTAssertEqual(windows[0].resetsAt, date("2026-09-07T08:00:00Z"))
+    }
+
+    /// #95: Claude Code 2.1.266 installed via npm prints session cost summary without limit lines.
+    func testCostOnlySummaryWithoutLimitsThrowsBadResponse() {
+        let text = """
+        Total cost:            $0.0000
+        Total duration (API):  0s
+        Total duration (wall): 2s
+        Total code changes:    0 lines added, 0 lines removed
+        Usage:                 0 input, 0 output, 0 cache read, 0 cache write
+        """
+
+        XCTAssertThrowsError(try ClaudeUsageCLI.parse(text, now: Date())) { error in
+            guard case UsageProviderError.badResponse(status: 0) = error else {
+                XCTFail("expected badResponse(status: 0), got \(error)")
+                return
+            }
+        }
     }
 
     /// The per-model weekly windows use the endpoint's own vocabulary, so one

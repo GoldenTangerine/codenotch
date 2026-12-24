@@ -529,3 +529,199 @@ final class DeepSeekExpiredSessionTests: XCTestCase {
         XCTAssertTrue(probe.contains("40002") && probe.contains("40003"))
     }
 }
+
+@MainActor
+final class DeepSeekDisplayModeTests: XCTestCase {
+    func testReadingFormattedBalanceAndLeftText() {
+        let cnyReading = DeepSeekUsage.Reading(currency: "CNY", spent: 900, balance: 100, availableTokens: nil)
+        XCTAssertEqual(cnyReading.formattedBalance, "¥100.00")
+        XCTAssertEqual(cnyReading.balanceLeftText, "¥100.00 left")
+
+        let usdReading = DeepSeekUsage.Reading(currency: "USD", spent: 50, balance: 14.28, availableTokens: 100_000)
+        XCTAssertEqual(usdReading.formattedBalance, "$14.28")
+        XCTAssertEqual(usdReading.balanceLeftText, "$14.28 left")
+
+        let eurReading = DeepSeekUsage.Reading(currency: "EUR", spent: 0, balance: 5, availableTokens: nil)
+        XCTAssertEqual(eurReading.formattedBalance, "€5.00")
+        XCTAssertEqual(eurReading.balanceLeftText, "€5.00 left")
+
+        let otherReading = DeepSeekUsage.Reading(currency: "GBP", spent: 10, balance: 25.50, availableTokens: nil)
+        XCTAssertEqual(otherReading.formattedBalance, "GBP 25.50")
+        XCTAssertEqual(otherReading.balanceLeftText, "GBP 25.50 left")
+    }
+
+    /// The ring prints the symbol and the whole units; the card keeps the exact
+    /// figure. "¥51.83 left" under a ring was cut off at both ends of the notch.
+    func testTheRingPrintsTheWholeBalanceAndTheCardTheExactOne() {
+        let reading = DeepSeekUsage.Reading(currency: "CNY", spent: 0, balance: 51.83, availableTokens: nil)
+        XCTAssertEqual(reading.wholeBalanceText, "¥51")
+        XCTAssertEqual(reading.balanceLeftText, "¥51.83 left")
+
+        let balanceWindow = DeepSeekUsage.windows(from: reading, displayMode: .balance)[0]
+        XCTAssertEqual(balanceWindow.usedText, "¥51")
+        XCTAssertEqual(balanceWindow.detail, "¥51.83 left")
+    }
+
+    func testWholeMoneyTruncatesRatherThanPromisingWhatTheWalletLacks() {
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(51.99, currency: "CNY"), "¥51")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(52, currency: "CNY"), "¥52")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(100, currency: "CNY"), "¥100")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(9_999.99, currency: "CNY"), "¥9999")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(12_345.67, currency: "CNY"), "¥12k")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(14.28, currency: "USD"), "$14")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(5, currency: "EUR"), "€5")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(25.5, currency: "GBP"), "GBP 25")
+    }
+
+    /// Under one unit the ring is still green, so the figure must not say "¥0".
+    func testWholeMoneySaysLessThanOneRatherThanZeroWhileAnythingIsLeft() {
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(0.83, currency: "CNY"), "<¥1")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(0.004, currency: "CNY"), "<¥1")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(0, currency: "CNY"), "¥0")
+    }
+
+    /// The balance is parsed out of the site's own text, so it can be any value
+    /// `Double` reads. The exact formatting of nonsense is `formatMoney`'s; what
+    /// matters is that none of it traps.
+    func testWholeMoneySurvivesABalanceThatIsNotAnAmount() {
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(.infinity, currency: "CNY"),
+                       DeepSeekUsage.formatMoney(.infinity, currency: "CNY"))
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(.nan, currency: "CNY"),
+                       DeepSeekUsage.formatMoney(.nan, currency: "CNY"))
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(1e300, currency: "CNY"),
+                       DeepSeekUsage.formatMoney(1e300, currency: "CNY"))
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(-0.5, currency: "CNY"), "¥0")
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(-1e300, currency: "CNY"), "¥0")
+        // Past `Int.max` the exact formatting is `formatMoney`'s, but the
+        // answer is still an amount rather than a trap.
+        XCTAssertEqual(DeepSeekUsage.wholeMoney(-Double(Int.max), currency: "CNY"), "¥0")
+    }
+
+    /// The label that was cut off, and the compact one beside it, measured at
+    /// the ring's own size: the balance has to sit inside the widest percentage
+    /// the notch already draws.
+    func testTheBalanceUnderTheRingIsNoWiderThanAPercentage() {
+        let font = NSFont.systemFont(ofSize: Typography.fontSize(capPixels: 27), weight: .semibold)
+        func width(_ text: String) -> CGFloat {
+            (text as NSString).size(withAttributes: [.font: font]).width
+        }
+        let widestPercentage = width(">99.9%")
+
+        for text in ["¥0", "<¥1", "¥51", "¥100", "¥9999", "¥12k", "GBP 25"] {
+            XCTAssertLessThanOrEqual(width(text), widestPercentage, text)
+        }
+        XCTAssertGreaterThan(width("¥51.83 left"), width("100%"), "the label that was cut off")
+    }
+
+    func testBalanceDisplayModeBuildsBalanceAndHistoricalSpendWindows() {
+        let reading = DeepSeekUsage.Reading(currency: "CNY", spent: 900, balance: 100, availableTokens: 3_300_000)
+        let windows = DeepSeekUsage.windows(from: reading, displayMode: .balance)
+
+        XCTAssertEqual(windows.count, 3)
+
+        // Headline balance window
+        let balanceWindow = windows[0]
+        XCTAssertEqual(balanceWindow.id, "balance")
+        XCTAssertEqual(balanceWindow.label, "Credit balance")
+        XCTAssertNil(balanceWindow.usedFraction)
+        XCTAssertEqual(balanceWindow.usedText, "¥100")
+        XCTAssertEqual(balanceWindow.detail, "¥100.00 left")
+        XCTAssertEqual(balanceWindow.bandOverride, .ample)
+        XCTAssertTrue(balanceWindow.prefersUsedText)
+        XCTAssertNil(balanceWindow.money)
+
+        // Historical spend window (available in detailed card)
+        let spendWindow = windows[1]
+        XCTAssertEqual(spendWindow.id, "spend")
+        XCTAssertEqual(spendWindow.label, "Account usage (CNY)")
+        XCTAssertEqual(spendWindow.usedFraction, 900.0 / 1000.0)
+        XCTAssertEqual(spendWindow.money?.spent, 900)
+        XCTAssertEqual(spendWindow.money?.remaining, 100)
+        XCTAssertFalse(spendWindow.prefersUsedText)
+
+        // Available tokens window
+        let tokenWindow = windows[2]
+        XCTAssertEqual(tokenWindow.id, "available-tokens")
+        XCTAssertEqual(tokenWindow.detail, "3.3M available")
+    }
+
+    func testZeroBalanceInBalanceModeIsExhausted() {
+        let reading = DeepSeekUsage.Reading(currency: "CNY", spent: 100, balance: 0, availableTokens: nil)
+        let windows = DeepSeekUsage.windows(from: reading, displayMode: .balance)
+
+        XCTAssertEqual(windows[0].bandOverride, .exhausted)
+        XCTAssertEqual(windows[0].usedText, "¥0")
+        XCTAssertEqual(windows[0].detail, "¥0.00 left")
+    }
+
+    func testLifetimeSpendDisplayModeBuildsOnlySpendWindow() {
+        let reading = DeepSeekUsage.Reading(currency: "CNY", spent: 900, balance: 100, availableTokens: 3_300_000)
+        let windows = DeepSeekUsage.windows(from: reading, displayMode: .lifetimeSpend)
+
+        XCTAssertEqual(windows.count, 2)
+        XCTAssertEqual(windows[0].id, "spend")
+        XCTAssertEqual(windows[0].label, "Account usage (CNY)")
+        XCTAssertEqual(windows[0].usedFraction, 0.9)
+        XCTAssertEqual(windows[0].money?.spent, 900)
+        XCTAssertEqual(windows[0].money?.remaining, 100)
+        XCTAssertFalse(windows[0].prefersUsedText)
+
+        XCTAssertEqual(windows[1].id, "available-tokens")
+    }
+
+    func testSnapshotHeadlineTextInBalanceModeIsTheWholeBalance() {
+        let reading = DeepSeekUsage.Reading(currency: "CNY", spent: 900, balance: 100, availableTokens: nil)
+        let windows = DeepSeekUsage.windows(from: reading, displayMode: .balance)
+        let snapshot = ProviderSnapshot(
+            id: "deepseek",
+            displayName: "DeepSeek",
+            glyph: .deepseek,
+            fidelity: .derived,
+            status: .ok,
+            windows: windows
+        )
+
+        XCTAssertEqual(snapshot.headlineText, "¥100")
+        XCTAssertEqual(snapshot.headlineText(showingRemaining: true), "¥100")
+        XCTAssertNil(snapshot.usedFraction)
+        XCTAssertNil(snapshot.ringFraction)
+        XCTAssertFalse(snapshot.isDepleted)
+        XCTAssertEqual(snapshot.bandOverride, .ample)
+
+        let title = StatusItemController.headerTitle(for: snapshot, now: Date())
+        XCTAssertEqual(title, "DeepSeek — ¥100")
+    }
+
+    func testCardRendersWithBalanceDisplayMode() throws {
+        let reading = DeepSeekUsage.Reading(currency: "CNY", spent: 900, balance: 100, availableTokens: 3_300_000)
+        let windows = DeepSeekUsage.windows(from: reading, displayMode: .balance)
+        let snapshot = ProviderSnapshot(
+            id: "deepseek",
+            displayName: "DeepSeek",
+            glyph: .deepseek,
+            fidelity: .derived,
+            status: .ok,
+            windows: windows
+        )
+
+        let image = try XCTUnwrap(ImageRenderer(content: TooltipCard(snapshot: snapshot, now: Date())).nsImage)
+        XCTAssertGreaterThan(image.size.height, 0)
+    }
+
+    func testPreferencesPersistDeepSeekDisplayMode() {
+        let defaults = UserDefaults(suiteName: "DeepSeekDisplayModeTests")!
+        defaults.removePersistentDomain(forName: "DeepSeekDisplayModeTests")
+
+        let prefs = Preferences(defaults: defaults)
+        XCTAssertEqual(prefs.deepSeekDisplayMode, .balance)
+
+        prefs.deepSeekDisplayMode = .lifetimeSpend
+        XCTAssertEqual(prefs.deepSeekDisplayMode, .lifetimeSpend)
+        XCTAssertEqual(Preferences.storedDeepSeekDisplayMode(defaults: defaults), .lifetimeSpend)
+
+        let reloaded = Preferences(defaults: defaults)
+        XCTAssertEqual(reloaded.deepSeekDisplayMode, .lifetimeSpend)
+
+        defaults.removePersistentDomain(forName: "DeepSeekDisplayModeTests")
+    }
+}

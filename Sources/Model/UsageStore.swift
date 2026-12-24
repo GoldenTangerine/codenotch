@@ -769,9 +769,32 @@ final class UsageStore: ObservableObject {
             if let install, !TerminalCommand.isInstalled(command: command) {
                 NSWorkspace.shared.open(install)
             } else {
-                TerminalCommand.run(command)
+                Self.ensureProfileDirectoryIfNeeded(for: provider)
+                // By full path: found off the user's own PATH, the bare name
+                // was "command not found" in the window it opened.
+                TerminalCommand.run(TerminalCommand.resolved(command: command))
             }
             return true
+        }
+    }
+
+    /// Creates the target profile directory before launching a CLI login
+    /// command (`codex login`, `claude auth login`, `commandcode login`) so the
+    /// tool never fails on a missing folder when signing into a new profile.
+    private static func ensureProfileDirectoryIfNeeded(for configured: UsageProvider) {
+        // 查询目录把内置供应商包了一层，需要取出实际读取账号的那一个。
+        let provider = (configured as? ConfiguredUsageProvider)?.automatic ?? configured
+        if let claude = provider as? ClaudeOAuthProvider, claude.profile.slug != nil {
+            try? FileManager.default.createDirectory(at: claude.profile.configDirectory,
+                                                     withIntermediateDirectories: true)
+        } else if let codex = provider as? CodexLocalProvider, codex.profile.slug != nil {
+            try? FileManager.default.createDirectory(at: codex.profile.configDirectory,
+                                                     withIntermediateDirectories: true)
+        } else if let commandCode = provider as? CommandCodeProvider, commandCode.profile.slug != nil {
+            try? FileManager.default.createDirectory(
+                at: commandCode.profile.configDirectory.appendingPathComponent(".commandcode"),
+                withIntermediateDirectories: true
+            )
         }
     }
 

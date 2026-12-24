@@ -46,6 +46,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let previewResetAlert: (() -> Void)?
     private let previewSessionLimitAlert: (() -> Void)?
     private let previewWeeklyLimitAlert: (() -> Void)?
+    private let rescanProfiles: (() -> Void)?
 
     init(preferences: Preferences,
          providers: @escaping () -> [ProviderSummary],
@@ -60,6 +61,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
          previewResetAlert: (() -> Void)? = nil,
          previewSessionLimitAlert: (() -> Void)? = nil,
          previewWeeklyLimitAlert: (() -> Void)? = nil,
+         rescanProfiles: (() -> Void)? = nil,
          usageStore: UsageStore? = nil,
          botModel: NotchViewModel? = nil,
          ollamaRelay: OllamaActivityRelay? = nil,
@@ -80,6 +82,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         self.previewResetAlert = previewResetAlert
         self.previewSessionLimitAlert = previewSessionLimitAlert
         self.previewWeeklyLimitAlert = previewWeeklyLimitAlert
+        self.rescanProfiles = rescanProfiles
         self.switchAccount = switchAccount
         self.retry = retry
         self.updater = updater
@@ -303,7 +306,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                                    omlxMetrics: omlxMetrics,
                                    previewResetAlert: previewResetAlert,
                                    previewSessionLimitAlert: previewSessionLimitAlert,
-                                   previewWeeklyLimitAlert: previewWeeklyLimitAlert)
+                                   previewWeeklyLimitAlert: previewWeeklyLimitAlert,
+                                   rescanProfiles: rescanProfiles)
                 .environment(\.settingsBotContext, botModel.flatMap { model in
                     usageStore.map { SettingsBotContext(model: model, store: $0) }
                 })

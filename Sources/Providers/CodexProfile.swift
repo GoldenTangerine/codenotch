@@ -34,6 +34,7 @@ struct CodexProfile: Equatable, Hashable {
 
     static func discover(home: URL = homeDirectory,
                          fileManager: FileManager = .default,
+                         configuredSlugs: Set<String> = [],
                          authAccountsLoader: ((URL) -> [CodexAuthAccount]?)? = nil) -> [CodexProfile] {
         let defaultDir = home.appendingPathComponent(directoryPrefix)
         let codexAuthAccounts: [CodexAuthAccount] = authAccountsLoader?(defaultDir)
@@ -41,12 +42,20 @@ struct CodexProfile: Equatable, Hashable {
             ?? []
 
         let names = (try? fileManager.contentsOfDirectory(atPath: home.path)) ?? []
-        let extras = names.compactMap { name -> CodexProfile? in
-            guard let slug = slug(fromDirectoryName: name) else { return nil }
+        var bySlug: [String: CodexProfile] = [:]
+        for name in names {
+            guard let slug = slug(fromDirectoryName: name) else { continue }
             let directory = home.appendingPathComponent(name)
-            guard isProfileDirectory(directory, fileManager: fileManager) else { return nil }
-            return CodexProfile(slug: slug, configDirectory: directory)
+            guard isProfileDirectory(directory, fileManager: fileManager) else { continue }
+            bySlug[slug] = CodexProfile(slug: slug, configDirectory: directory)
         }
+        // Profiles added in Settings, listed before Codex has signed into them.
+        for raw in configuredSlugs {
+            guard let slug = ProfileFamily.codex.normalizeSlug(raw), bySlug[slug] == nil else { continue }
+            let directory = home.appendingPathComponent("\(directoryPrefix)-\(slug)")
+            bySlug[slug] = CodexProfile(slug: slug, configDirectory: directory)
+        }
+        let extras = Array(bySlug.values)
 
         var results: [CodexProfile] = []
         if !codexAuthAccounts.isEmpty {
@@ -82,7 +91,7 @@ struct CodexProfile: Equatable, Hashable {
         // A signed-out profile can still have settings or sessions. Keep its
         // row so it can explain how to sign that account back in.
         return ["auth.json", "config.toml", "sessions", "history.jsonl", "state_5.sqlite",
-                "sqlite/codex-dev.db", "registry.json"].contains {
+                "sqlite/codex-dev.db", CodexAuthRegistry.relativePath].contains {
             fileManager.fileExists(atPath: url.appendingPathComponent($0).path)
         }
     }
@@ -126,7 +135,7 @@ struct CodexProfile: Equatable, Hashable {
     }
 
     var authURL: URL { configDirectory.appendingPathComponent("auth.json") }
-    var registryURL: URL { configDirectory.appendingPathComponent("registry.json") }
+    var registryURL: URL { configDirectory.appendingPathComponent(CodexAuthRegistry.relativePath) }
     var stateURL: URL { configDirectory.appendingPathComponent("state_5.sqlite") }
     var desktopStoreURL: URL { configDirectory.appendingPathComponent("sqlite/codex-dev.db") }
 

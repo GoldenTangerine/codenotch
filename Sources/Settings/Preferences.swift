@@ -123,6 +123,14 @@ final class Preferences: ObservableObject {
     /// Switching one off is not merely hiding it: the store stops fetching it,
     /// so its credential is never read at all.
     static let showUsagePaceKey = "showUsagePace"
+    /// Codedock: the pill beside the Dock that types into a running Claude
+    /// Code session. Off unless chosen — it floats over the desktop and asks
+    /// for Accessibility, neither of which belongs to someone who has not.
+    static let codedockKey = "codedockEnabled"
+    /// Which side of the Dock Codedock sits on: "right" (the default) or "left".
+    static let codedockSideKey = "codedockSide"
+    /// Codedock's colour: "dark" (the default) or "dock", the Dock's glass.
+    static let codedockLookKey = "codedockLook"
     /// Beside `showUsagePaceKey` rather than inside `Keys`: the tooltip card
     /// reads it straight from the store, and `Keys` is private.
     static let showsRemainingInNotchKey = "showsRemainingInNotch"
@@ -207,6 +215,15 @@ final class Preferences: ObservableObject {
             if let data = try? JSONEncoder().encode(remoteHosts) {
                 defaults.set(data, forKey: Keys.remoteHosts)
                 defaults.removeObject(forKey: Keys.remoteClaudeHosts)
+            }
+        }
+    }
+
+    /// Secondary local account profiles explicitly added in Settings.
+    @Published var configuredProfiles: [ConfiguredProfile] {
+        didSet {
+            if let data = try? JSONEncoder().encode(configuredProfiles) {
+                defaults.set(data, forKey: Keys.configuredProfiles)
             }
         }
     }
@@ -393,6 +410,13 @@ final class Preferences: ObservableObject {
         usesCustomNotchScale ? CGFloat(customNotchScale) : notchSize.scale
     }
 
+    /// Configurable typography scaling for legibility on high-DPI and small displays.
+    @Published var fontSizeOption: FontSizeOption {
+        didSet { defaults.set(fontSizeOption.rawValue, forKey: Keys.fontSizeOption) }
+    }
+
+    var typographyScale: CGFloat { fontSizeOption.scale }
+
     /// The display the notch stays on, or the original focus-following behaviour.
     ///
     /// Only meaningful in `NotchScreenScope.main` — pinning a display and
@@ -425,6 +449,13 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(antigravityHeadlineModel.rawValue, forKey: Keys.antigravityHeadlineModel) }
     }
 
+    /// Whether the Antigravity hover card also lists the model group the
+    /// reader did not choose. Someone who only uses Gemini has no use for an
+    /// untouched Claude and GPT allowance taking half the card.
+    @Published var showAntigravityOtherModels: Bool {
+        didSet { defaults.set(showAntigravityOtherModels, forKey: Keys.showAntigravityOtherModels) }
+    }
+
     /// Where along that edge the notch sits, nudged from the centred default
     /// by ⌥-dragging the pill. One value per edge — moving it on the right
     /// should not silently relocate it on the top too — so this is read and
@@ -448,10 +479,27 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(showUsagePace, forKey: Self.showUsagePaceKey) }
     }
 
+    @Published var codedockEnabled: Bool {
+        didSet { defaults.set(codedockEnabled, forKey: Self.codedockKey) }
+    }
+
+    @Published var codedockLook: String {
+        didSet { defaults.set(codedockLook, forKey: Self.codedockLookKey) }
+    }
+
+    @Published var codedockOnLeft: Bool {
+        didSet { defaults.set(codedockOnLeft ? "left" : "right", forKey: Self.codedockSideKey) }
+    }
+
     /// Whether Claude's big ring shows the day's share of the weekly limit
     /// instead of the session. See `DailyPace`.
     @Published var claudeDailyPaceRing: Bool {
         didSet { defaults.set(claudeDailyPaceRing, forKey: Keys.claudeDailyPaceRing) }
+    }
+
+    /// The ring leads with the fullest limit a provider reports instead of the one it declares.
+    @Published var fullestLimitHeadline: Bool {
+        didSet { defaults.set(fullestLimitHeadline, forKey: Keys.fullestLimitHeadline) }
     }
 
     /// Whether Spark and code-review Codex windows appear in the hover card.
@@ -485,6 +533,12 @@ final class Preferences: ObservableObject {
 
     func resetDeepSeekPricingSchedule() {
         deepSeekPricingSchedule = .current
+    }
+
+    /// How DeepSeek's indicator is displayed: current usable credit balance
+    /// directly without lifetime spend percentage, or lifetime spend percentage.
+    @Published var deepSeekDisplayMode: DeepSeekDisplayMode {
+        didSet { defaults.set(deepSeekDisplayMode.rawValue, forKey: Keys.deepSeekDisplayMode) }
     }
 
     /// Whether the weekly limit gets a ring of its own, and where it sits.
@@ -538,6 +592,12 @@ final class Preferences: ObservableObject {
     /// arrangement, and an empty ring is still information about the account.
     @Published var hideDepletedAccounts: Bool {
         didSet { defaults.set(hideDepletedAccounts, forKey: Keys.hideDepletedAccounts) }
+    }
+
+    /// In "Show on hover", holds the notch open while any session is busy or
+    /// waiting on you, and hands it back to the pointer once none is.
+    @Published var keepOpenWhileSessionActive: Bool {
+        didSet { defaults.set(keepOpenWhileSessionActive, forKey: Keys.keepOpenWhileSessionActive) }
     }
 
     @Published var weeklyRingDashed: Bool {
@@ -1029,6 +1089,7 @@ final class Preferences: ObservableObject {
         static let size = "notchSize"
         static let usesCustomSize = "usesCustomNotchScale"
         static let customSize = "customNotchScale"
+        static let fontSizeOption = "fontSizeOption"
         static let display = "notchDisplay"
         static let resetTimeFormat = "resetTimeFormat"
         static let scope = "notchScope"
@@ -1045,6 +1106,7 @@ final class Preferences: ObservableObject {
         static let autoOrderByDeficit = "autoOrderByDeficit"
         static let ringOrder = "ringOrder"
         static let hideDepletedAccounts = "hideDepletedAccounts"
+        static let keepOpenWhileSessionActive = "keepOpenWhileSessionActive"
         static let claudeDailyPaceRing = "claudeDailyPaceRing"
         static let notchSurfaceStyle = "notchSurfaceStyle"
         static let watchLimit = "watchLimit"
@@ -1052,6 +1114,7 @@ final class Preferences: ObservableObject {
         static let colorTransitionStyle = "colorTransitionStyle"
         static let busyIndicatorStyle = "busyIndicatorStyle"
         static let remoteHosts = "remoteHosts"
+        static let configuredProfiles = "configuredProfiles"
         /// Entries written when remote hosts were Claude-only. Read once on
         /// the way to the new key, then dropped — the shapes match, and kinds
         /// default to Claude.
@@ -1080,16 +1143,28 @@ final class Preferences: ObservableObject {
         static let manualProviderLimit = "manualProviderLimit"
         static let manualProviderSchedule = "manualProviderSchedule"
         static let minimaxRegion = "minimaxRegion"
+        static let fullestLimitHeadline = "fullestLimitHeadline"
         static let antigravityHeadlineLimit = "antigravityHeadlineLimit"
         static let antigravityHeadlineModel = "antigravityHeadlineModel"
+        static let showAntigravityOtherModels = "showAntigravityOtherModels"
         static let deepSeekPricingEnabled = "deepSeekPricingEnabled"
         static let deepSeekPricingSchedule = "deepSeekPricingSchedule"
         static let deepSeekSource = "deepSeekSource"
+        static let deepSeekDisplayMode = "deepSeekDisplayMode"
         static let showCodexExtraLimits = "showCodexExtraLimits"
         static let planCeilingMode = "planCeilingMode"
         static let ceilingWarningThreshold = "ceilingWarningThreshold"
         static let manualPlanCeilings = "manualPlanCeilings"
         static let observedPeakUsage = "observedPeakUsage"
+    }
+
+    nonisolated static func storedDeepSeekDisplayMode(
+        defaults: UserDefaults = .standard
+    ) -> DeepSeekDisplayMode {
+        guard let value = defaults.string(forKey: Keys.deepSeekDisplayMode),
+              let mode = DeepSeekDisplayMode(rawValue: value)
+        else { return .balance }
+        return mode
     }
 
     /// The budget read straight from disk, off the main actor.
@@ -1191,6 +1266,14 @@ final class Preferences: ObservableObject {
         return model
     }
 
+    /// Read off the main actor for the same reason as
+    /// `storedShowCodexExtraLimits`. Absent means on, the card as it was.
+    nonisolated static func storedShowAntigravityOtherModels(
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        defaults.object(forKey: Keys.showAntigravityOtherModels) as? Bool ?? true
+    }
+
     /// Whether extra Codex windows (Spark, code review) are shown, read off
     /// the main actor.
     ///
@@ -1228,6 +1311,15 @@ final class Preferences: ObservableObject {
         defaults: UserDefaults = .standard
     ) -> DeepSeekSource {
         DeepSeekSource(rawValue: defaults.string(forKey: Keys.deepSeekSource) ?? "") ?? .web
+    }
+
+    nonisolated static func storedConfiguredProfiles(
+        defaults: UserDefaults = .standard
+    ) -> [ConfiguredProfile] {
+        guard let data = defaults.data(forKey: Keys.configuredProfiles),
+              let profiles = try? JSONDecoder().decode([ConfiguredProfile].self, from: data)
+        else { return [] }
+        return profiles
     }
 
     /// The MiniMax region read straight from disk, off the main actor.
@@ -1490,6 +1582,8 @@ final class Preferences: ObservableObject {
         self.customNotchScale = stored.map {
             min(max($0, Self.customScaleRange.lowerBound), Self.customScaleRange.upperBound)
         } ?? 1
+        self.fontSizeOption = defaults.string(forKey: Keys.fontSizeOption)
+            .flatMap(FontSizeOption.init(rawValue:)) ?? .standard
         // What this launch is running in: the override as it stood before the
         // picker can touch it.
         self.appliedLanguage = AppLanguage.ownOverride(in: defaults, domainName: self.domainName) ?? .system
@@ -1500,12 +1594,16 @@ final class Preferences: ObservableObject {
         self.resetTimeFormat = defaults.string(forKey: Keys.resetTimeFormat)
             .flatMap(ResetTimeFormat.init(rawValue:)) ?? .automatic
         self.showUsagePace = defaults.bool(forKey: Self.showUsagePaceKey)
+        self.codedockEnabled = defaults.bool(forKey: Self.codedockKey)
+        self.codedockOnLeft = defaults.string(forKey: Self.codedockSideKey) == "left"
+        self.codedockLook = defaults.string(forKey: Self.codedockLookKey) ?? "dark"
         // Off by default: it swaps what Claude's ring means, and that is a
         // choice for whoever budgets their week that way.
         self.claudeDailyPaceRing = defaults.bool(forKey: Keys.claudeDailyPaceRing)
         self.codeSwitchQuotaRatiosEnabled = defaults.bool(forKey: Self.codeSwitchQuotaRatiosKey)
         self.independentInnerRing = defaults.bool(forKey: Self.independentInnerRingKey)
         self.dailyEstimateRingEnabled = defaults.object(forKey: Self.dailyEstimateRingKey) as? Bool ?? true
+        self.fullestLimitHeadline = defaults.bool(forKey: Keys.fullestLimitHeadline)
         self.showCodexExtraLimits = Self.storedShowCodexExtraLimits(defaults: defaults)
         self.deepSeekPricingEnabled = defaults.object(forKey: Keys.deepSeekPricingEnabled) as? Bool ?? true
         if let data = defaults.data(forKey: Keys.deepSeekPricingSchedule),
@@ -1514,6 +1612,7 @@ final class Preferences: ObservableObject {
         } else {
             self.deepSeekPricingSchedule = .current
         }
+        self.deepSeekDisplayMode = Self.storedDeepSeekDisplayMode(defaults: defaults)
         // Absent means never chosen. Main display only, because that is what a
         // single-panel setup always did — all-displays on a fresh install
         // would put notches where none were expected.
@@ -1523,6 +1622,7 @@ final class Preferences: ObservableObject {
             .flatMap(AntigravityHeadlineLimit.init(rawValue:)) ?? .automatic
         self.antigravityHeadlineModel = defaults.string(forKey: Keys.antigravityHeadlineModel)
             .flatMap(AntigravityHeadlineModel.init(rawValue:)) ?? .gemini
+        self.showAntigravityOtherModels = Self.storedShowAntigravityOtherModels(defaults: defaults)
         // Follow the Mac unless the user explicitly chooses a Codenotch colour.
         // Off by default: an extra arc in a 44pt circle is a change to how
         // every reading looks, and nobody asked for it on their behalf.
@@ -1540,6 +1640,7 @@ final class Preferences: ObservableObject {
             ?? (defaults.bool(forKey: Keys.autoOrderByDeficit) ? .deficit
                 : defaults.bool(forKey: Keys.autoOrderByRemaining) ? .remaining : .manual)
         self.hideDepletedAccounts = defaults.bool(forKey: Keys.hideDepletedAccounts)
+        self.keepOpenWhileSessionActive = defaults.bool(forKey: Keys.keepOpenWhileSessionActive)
 
         self.weeklyRing = defaults.string(forKey: Keys.weeklyRing)
             .flatMap(WeeklyRing.init(rawValue:)) ?? .off
@@ -1625,6 +1726,7 @@ final class Preferences: ObservableObject {
         self.minimaxRegion = Self.storedMinimaxRegion(defaults: defaults)
         self.deepSeekSource = Self.storedDeepSeekSource(defaults: defaults)
         self.remoteHosts = Self.storedRemoteHosts(defaults: defaults)
+        self.configuredProfiles = Self.storedConfiguredProfiles(defaults: defaults)
         // Read from the system rather than from our own store: the user can turn
         // this off in System Settings, and a remembered `true` would then be a lie.
         self.launchAtLogin = Self.isRegisteredForLogin
@@ -1705,6 +1807,81 @@ final class Preferences: ObservableObject {
             setConnected(false, for: host.providerID)
         }
         remoteHosts.removeAll { $0.id == id }
+    }
+
+    // MARK: Multi-account profiles
+
+    func configuredSlugs(for family: ProfileFamily) -> Set<String> {
+        Set(configuredProfiles.filter { $0.family == family }.map(\.slug))
+    }
+
+    /// Adds or re-activates a secondary account profile, creates its isolated
+    /// directory on disk, connects its ring, and places it beside its family's
+    /// existing accounts when a manual order is in use.
+    @discardableResult
+    func addProfile(family: ProfileFamily,
+                    slug rawSlug: String,
+                    home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                    createDirectory: Bool = true) -> ConfiguredProfile? {
+        guard let slug = family.normalizeSlug(rawSlug) else { return nil }
+        let profile = ConfiguredProfile(family: family, slug: slug)
+        if createDirectory {
+            try? profile.ensureDirectoryExists(home: home)
+        }
+        if !configuredProfiles.contains(profile) {
+            configuredProfiles.append(profile)
+        }
+        setConnected(true, for: profile.id)
+        if !providerOrder.isEmpty, !providerOrder.contains(profile.id) {
+            var next = providerOrder
+            if let lastSibling = next.lastIndex(where: { ProfileFamily.family(forProviderID: $0) == family }) {
+                next.insert(profile.id, at: next.index(after: lastSibling))
+            } else {
+                next.append(profile.id)
+            }
+            providerOrder = next
+        }
+        return profile
+    }
+
+    /// Removes a secondary account profile from Settings, disconnects its ring,
+    /// and forgets its custom nickname or order placement. Never deletes files
+    /// on disk, preserving borrow-only credential discipline.
+    func removeProfile(id: String) {
+        guard ProfileFamily.isExtraProfile(providerID: id) else { return }
+        setConnected(false, for: id)
+        configuredProfiles.removeAll { $0.id == id }
+        accountNicknames.removeValue(forKey: id)
+        providerOrder.removeAll { $0 == id }
+    }
+
+    /// Switches the active seat for a provider family to `providerID`,
+    /// connecting `providerID` and disconnecting any other local profiles in the
+    /// same family while keeping the family's slot in `providerOrder`.
+    func switchActiveProfile(to providerID: String, among knownIDs: [String]) {
+        guard let family = ProfileFamily.family(forProviderID: providerID) else { return }
+        let siblings = knownIDs.filter { ProfileFamily.family(forProviderID: $0) == family }
+        guard !siblings.isEmpty else { return }
+
+        if !providerOrder.isEmpty {
+            let activeSiblings = siblings.filter { $0 != providerID && isConnected($0) }
+            if let anchor = activeSiblings.first,
+               let anchorIndex = providerOrder.firstIndex(of: anchor) {
+                var next = providerOrder
+                if let currentIndex = next.firstIndex(of: providerID) {
+                    next.swapAt(anchorIndex, currentIndex)
+                } else {
+                    next[anchorIndex] = providerID
+                    next.append(anchor)
+                }
+                providerOrder = next
+            }
+        }
+
+        setConnected(true, for: providerID)
+        for sibling in siblings where sibling != providerID {
+            setConnected(false, for: sibling)
+        }
     }
 
     func announcementSettings(for reason: SessionCompletionWatcher.Reason)
