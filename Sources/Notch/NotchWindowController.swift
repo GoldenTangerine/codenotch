@@ -299,7 +299,7 @@ final class NotchWindowController {
         foldWork?.cancel()
         foldWork = nil
         guard model.isExpanded else { return }
-        withAnimation(NotchMotion.unfold) {
+        withAnimation(NotchMotion.fold) {
             model.isExpanded = false
             model.hoveredIndex = nil
         }
@@ -1191,7 +1191,7 @@ final class NotchWindowController {
                 self.foldWork = nil
                 let stillHoldsOpen = (ignoresAlwaysOn ? self.model.isPinned : self.model.staysOpen) || self.holdsForSession
                 guard !stillHoldsOpen else { return }
-                withAnimation(NotchMotion.unfold) {
+                withAnimation(NotchMotion.fold) {
                     self.model.isExpanded = false
                     self.model.hoveredIndex = nil
                 }
@@ -1291,7 +1291,7 @@ final class NotchWindowController {
             peekWork?.cancel()
             peekWork = nil
             peekUntil = nil
-            withAnimation(NotchMotion.unfold) {
+            withAnimation(NotchMotion.fold) {
                 model.isExpanded = false
                 model.hoveredIndex = nil
             }
@@ -1698,7 +1698,7 @@ final class NotchWindowController {
             // already be somewhere else, in which case nothing would arrive to
             // close it and "on hover" would look exactly like "always show".
             // An active session, with its setting on, is the one exception.
-            withAnimation(NotchMotion.unfold) {
+            withAnimation(holdsForSession ? NotchMotion.unfold : NotchMotion.fold) {
                 model.isExpanded = holdsForSession
                 model.hoveredIndex = nil
             }
@@ -1784,7 +1784,7 @@ final class NotchWindowController {
                 // Left open if the peek did its job and the pointer is already
                 // there; the ordinary hover fold takes it from here.
                 guard !self.isInLiveRegion(self.localCursor(in: panel.frame)) else { return }
-                withAnimation(NotchMotion.unfold) {
+                withAnimation(NotchMotion.fold) {
                     self.model.isExpanded = false
                     self.model.hoveredIndex = nil
                 }

@@ -40,6 +40,16 @@ struct ReleaseNote: Equatable {
 enum ReleaseNotes {
     private static var local: [ReleaseNote] { [
         ReleaseNote(
+            version: "1.29.1",
+            headline: L10n.t("Smoother folding"),
+            changes: [
+                ReleaseNote.Change(
+                    title: L10n.t("The notch folds straight to your set height"),
+                    detail: L10n.t("It no longer shrinks past that height for a moment and springs back.")
+                )
+            ]
+        ),
+        ReleaseNote(
             version: "1.29.0",
             headline: L10n.t("Codedock, tasks and more providers"),
             changes: [

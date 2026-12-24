@@ -201,7 +201,7 @@ struct NotchRootView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .animation(motion(NotchMotion.unfold), value: model.isExpanded)
+        .animation(motion(model.isExpanded ? NotchMotion.unfold : NotchMotion.fold), value: model.isExpanded)
         .tint(model.accentColor.color)
         .environment(\.codenotchAccentColor, model.accentColor.color)
         // The drawn style, not the chosen one: on the top edge the dock style

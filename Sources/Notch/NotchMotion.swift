@@ -8,7 +8,7 @@ import SwiftUI
 /// bouncy — `dampingFraction` in the high 0.7s gives a single soft settle rather
 /// than a wobble.
 enum NotchMotion {
-    /// Folding open and shut.
+    /// Folding open. Shutting has its own curve — see `fold`.
     ///
     /// Heavier and looser than it was at 0.42/0.78, which read as a switch
     /// being thrown. What the notch is meant to look like is a body of liquid
@@ -21,6 +21,12 @@ enum NotchMotion {
     /// spring carries the shape's own numbers, not just the rect it is drawn
     /// into. See its `animatableData`.
     static let unfold = Animation.spring(response: 0.62, dampingFraction: 0.72)
+
+    /// 收起动画：临界阻尼，不过冲。
+    ///
+    /// 收起的终点就是用户设定的高度，沿用 `unfold` 会先缩过头几个点，
+    /// 瞬间露出实体刘海的下沿再弹回来。
+    static let fold = Animation.spring(response: 0.5, dampingFraction: 1)
 
     /// **Letting go of the display's notch** when the notch is picked up.
     ///

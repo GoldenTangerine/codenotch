@@ -88921,6 +88921,36 @@
           }
         }
       }
+    },
+    "Smoother folding": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起动画更平滑"
+          }
+        }
+      }
+    },
+    "The notch folds straight to your set height": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刘海收起时直接停在设定高度"
+          }
+        }
+      }
+    },
+    "It no longer shrinks past that height for a moment and springs back.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再先缩过头再弹回来。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
